@@ -141,6 +141,23 @@ class ContractFormat(StrEnum):
     IPV6 = "ipv6"
     TIME = "time"
 
+    @property
+    def is_time(self) -> bool:
+        """Whether the node holds a time of day, as the `time` field type and `native.Time` produce, rather than a constrained text."""
+        match self:
+            case ContractFormat.TIME:
+                return True
+            case (
+                ContractFormat.EMAIL
+                | ContractFormat.URI
+                | ContractFormat.DATE_TIME
+                | ContractFormat.UUID
+                | ContractFormat.HOSTNAME
+                | ContractFormat.IPV4
+                | ContractFormat.IPV6
+            ):
+                return False
+
 
 class Aggregate(StrEnum):
     """How the values of a number-valued field combine across the records that hold it.

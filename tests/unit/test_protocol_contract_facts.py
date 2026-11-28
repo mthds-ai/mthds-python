@@ -99,13 +99,15 @@ class TestProtocolContractFacts:
 
     @pytest.mark.parametrize("format_value", [pytest.param(member.value, id=member.value) for member in ContractFormat])
     def test_every_language_format_and_time_parses(self, format_value: str):
-        """`format` takes the seven formats the language authors, and `time`, which the `time` field type and `native.Time` produce."""
+        """`format` takes the language's seven formats and `time`, the one `is_time` singles out."""
         node = {"kind": "text", "name": "value", "required": True, "format": format_value}
         record = PipeInputFormDescriptor.model_validate(_nested(node)).fields[0]
         assert isinstance(record, ObjectField)
         value = record.fields[0]
         assert isinstance(value, TextField)
+        assert value.format is not None
         assert value.format == ContractFormat(format_value)
+        assert value.format.is_time is (format_value == "time")
 
     @pytest.mark.parametrize(
         ("node", "refusal"),

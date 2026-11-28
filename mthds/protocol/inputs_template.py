@@ -53,7 +53,6 @@ from mthds.protocol.toml_emitter import render_inline_layout, render_table_layou
 
 MOCK_URL_PREFIX = "https://mock.invalid/"
 FILE_CONTENT_KEY = "url"
-TIME_FORMAT = "time"
 
 # The two keys of the ceremonial envelope — the explicit shape's whole framing, and what a compact
 # slot keeps when its value is not re-shapable from a bare one.
@@ -272,7 +271,7 @@ def slot_content_key(*, node: InputFormItem) -> str | None:
     """The single wire key a slot-position scalar's value sits inside, or None when it is not one."""
     match node.kind:
         case FieldKind.TEXT | FieldKind.PROSE:
-            if node.format == TIME_FORMAT:
+            if node.format is not None and node.format.is_time:
                 return TIME_CONTENT_KEY
             return TEXT_CONTENT_KEY
         case FieldKind.NUMBER:
@@ -298,7 +297,7 @@ def _leaf_placeholder(*, node: InputFormItem, name: str) -> Any:
     """
     match node.kind:
         case FieldKind.TEXT | FieldKind.PROSE:
-            if node.format == TIME_FORMAT:
+            if node.format is not None and node.format.is_time:
                 return "12:00:00"
             return f"{name}_value"
         case FieldKind.DATE:
