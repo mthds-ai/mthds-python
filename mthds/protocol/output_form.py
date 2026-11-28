@@ -50,6 +50,18 @@ silently when skipped — a `Concept[]` output described as its element renders 
 a run produced many. A consumer never sees the wrap: it reads `kind: "list"` and never
 touches the contract for plurality.
 
+## Contract facts inside an output
+
+Every node inside an output carries the contract facts of its field exactly as under an input —
+the bounds and lengths, `pattern` and `format`, the effective `unit`, `aggregate`, `examples`, and
+an `enum` node's `options` — so a result view shows a number with a `unit` as money or a
+percentage, a column whose field declares an `aggregate` with its total, and a status by its
+option's label and tone. The output node itself is no slot, so it carries only what its concept
+states, such as the unit of a concept refining `native.Number`; facts written on input slots never
+reach it. The `part` of each field rides that field's `hints`, which is where a result view finds
+the anatomy of a record (`mthds.protocol.intent_hints.PartWord`). The node models are shared, so
+none of this needs a model of its own here.
+
 ## Read with the contract, never instead of it
 
 The descriptor states what the field IS; `PipeOutputContract.json_schema` states the shape

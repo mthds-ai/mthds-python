@@ -15,7 +15,7 @@ MANIFEST_WITHOUT_CATEGORIES = textwrap.dedent("""\
     description = "Legal document analysis"
 """)
 
-# The complete example of the standard's manifest format, as `v9.0.0` publishes it.
+# The complete example of the standard's manifest format, as `v9.2.0` publishes it.
 STANDARD_COMPLETE_EXAMPLE = textwrap.dedent("""\
     [package]
     name          = "nda_analyzer"
@@ -25,10 +25,12 @@ STANDARD_COMPLETE_EXAMPLE = textwrap.dedent("""\
     description   = "Legal document analysis and contract review methods."
     authors       = ["ACME Legal Tech <legal@acme.com>"]
     license       = "MIT"
-    mthds_version = ">=9.0.0"
+    mthds_version = ">=9.2.0"
     main_pipe     = "analyze_nda"
     exclude       = ["drafts/"]
     categories    = ["legal", "compliance"]
+    result_line   = "{{ output.clauses | length }} clauses reviewed"
+    examples      = ["examples/mutual-nda.json"]
 
     [exports.legal]
     pipes = ["classify_document"]
@@ -60,6 +62,8 @@ class TestManifestCategories:
         manifest = parse_methods_toml(STANDARD_COMPLETE_EXAMPLE)
         assert manifest.categories == ["legal", "compliance"]
         assert manifest.exclude == ["drafts/"]
+        assert manifest.result_line == "{{ output.clauses | length }} clauses reviewed"
+        assert manifest.examples == ["examples/mutual-nda.json"]
         assert manifest.mthds_version is not None
         assert is_mthds_version_satisfied(manifest.mthds_version)
 

@@ -4,7 +4,8 @@ import tomlkit
 from pydantic import ValidationError
 
 from mthds._utils.toml_utils import TomlError, load_toml_from_content
-from mthds.package.exceptions import ManifestParseError, ManifestValidationError
+from mthds.package.exceptions import ManifestParseError, ManifestRuleError, ManifestValidationError
+from mthds.package.manifest.package_reason import ManifestPackageReason
 from mthds.package.manifest.schema import MethodsManifest
 
 
@@ -19,7 +20,8 @@ def parse_methods_toml(content: str) -> MethodsManifest:
 
     Raises:
         ManifestParseError: If the TOML syntax is invalid
-        ManifestValidationError: If the parsed data fails model validation
+        ManifestValidationError: If the parsed data fails model validation, its `reason` naming the
+            `method.package_invalid` reason of the broken rule when the manifest format names one
     """
     try:
         raw = load_toml_from_content(content)
@@ -31,7 +33,21 @@ def parse_methods_toml(content: str) -> MethodsManifest:
         return MethodsManifest.model_validate(raw)
     except ValidationError as exc:
         msg = f"METHODS.toml validation failed: {exc}"
-        raise ManifestValidationError(msg) from exc
+        raise ManifestValidationError(msg, reason=manifest_rule_reason(exc)) from exc
+
+
+def manifest_rule_reason(validation_error: ValidationError) -> ManifestPackageReason | None:
+    """The `method.package_invalid` reason of the first broken manifest rule the format names one for, or `None` when it names none.
+
+    `MethodsManifest` raises `ManifestRuleError` for those rules, and pydantic keeps the raised
+    instance in the error's context, so a caller validating a manifest itself reads the reason
+    from its `ValidationError` the way `parse_methods_toml` does.
+    """
+    for error in validation_error.errors():
+        raised = error.get("ctx", {}).get("error")
+        if isinstance(raised, ManifestRuleError):
+            return raised.reason
+    return None
 
 
 def serialize_manifest_to_toml(manifest: MethodsManifest) -> str:
@@ -66,6 +82,10 @@ def serialize_manifest_to_toml(manifest: MethodsManifest) -> str:
         package_table.add("exclude", manifest.exclude)
     if manifest.categories:
         package_table.add("categories", manifest.categories)
+    if manifest.result_line is not None:
+        package_table.add("result_line", manifest.result_line)
+    if manifest.examples:
+        package_table.add("examples", manifest.examples)
     doc.add("package", package_table)
 
     # [exports] section — build nested tables from dotted domain paths

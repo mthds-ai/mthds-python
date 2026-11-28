@@ -7,6 +7,7 @@ from typing import Any, ClassVar
 from mthds.method_tree.file_entry import Base64FileEntry, FileEntry, HashFileEntry
 from mthds.protocol.input_form import (
     BooleanField,
+    ContractFormat,
     DateField,
     ImageItem,
     InputFormField,
@@ -391,10 +392,168 @@ class InputFormWireNodes:
     EMPTY_FORM: ClassVar[dict[str, Any]] = {"fields": []}
 
 
+class ContractFactWireNodes:
+    """Field descriptors carrying the 9.2.0 contract facts and choice options, as a producer states them on the wire.
+
+    `INVOICE` and `TOLERANCE` are the two nodes the standard's own example reaches
+    (`docs/spec/input-form-descriptor.md`, "Contract Facts on a Descriptor"), presence and gating as
+    a top-level field states them; `VERDICT` is its "Choice Options on a Descriptor" example, nested.
+    """
+
+    INVOICE: ClassVar[dict[str, Any]] = {
+        "kind": "object",
+        "name": "invoice",
+        "concept_ref": "billing.Invoice",
+        "description": "An invoice to check",
+        "required": True,
+        "presence": "plain",
+        "gating": True,
+        "fields": [
+            {
+                "kind": "number",
+                "name": "total",
+                "description": "The total due",
+                "required": False,
+                "integer": False,
+                "minimum": 0,
+                "unit": "EUR",
+                "aggregate": "sum",
+            }
+        ],
+    }
+    TOLERANCE: ClassVar[dict[str, Any]] = {
+        "kind": "number",
+        "name": "tolerance",
+        "concept_ref": "native.Number",
+        "description": "How far the total may drift, in per cent",
+        "required": True,
+        "presence": "plain",
+        "gating": True,
+        "integer": False,
+        "minimum": 0,
+        "maximum": 10,
+        "unit": "percent",
+        "examples": [2],
+    }
+    VERDICT: ClassVar[dict[str, Any]] = {
+        "kind": "enum",
+        "name": "verdict",
+        "description": "What to do with the clause",
+        "required": True,
+        "choices": ["accept", "negotiate", "refuse"],
+        "options": [
+            {"value": "accept", "label": "Accept", "tone": "positive"},
+            {"value": "negotiate", "label": "Negotiate", "tone": "caution", "description": "Acceptable once the wording changes"},
+            {"value": "refuse", "label": "Refuse", "tone": "negative"},
+        ],
+        "hints": {"part": "verdict"},
+    }
+    TEXT_FACTS: ClassVar[dict[str, Any]] = {
+        "kind": "text",
+        "name": "po_ref",
+        "required": True,
+        "min_length": 0,
+        "max_length": 9,
+        "pattern": "^PO-[0-9]{6}$",
+        "examples": ["PO-004211"],
+    }
+    PLURAL_SLOT: ClassVar[dict[str, Any]] = {
+        "kind": "list",
+        "name": "contacts",
+        "concept_ref": "native.Text",
+        "required": True,
+        "presence": "plain",
+        "gating": False,
+        "item": {"kind": "text", "concept_ref": "native.Text", "required": True, "format": "email", "examples": ["ana@example.com"]},
+    }
+
+    # Each is refused at the parse wherever it sits, nested here, with the words its refusal carries.
+    REFUSED: ClassVar[list[tuple[str, dict[str, Any], str]]] = [
+        ("a format outside the language's set", {"kind": "text", "name": "phone", "required": True, "format": "phone"}, "format"),
+        ("a negative length", {"kind": "text", "name": "code", "required": True, "max_length": -1}, "max_length"),
+        ("a boolean length", {"kind": "text", "name": "code", "required": True, "min_length": True}, "A JSON integer is required"),
+        ("a length written as a string", {"kind": "text", "name": "code", "required": True, "max_length": "3"}, "A JSON integer is required"),
+        ("a fractional length", {"kind": "text", "name": "code", "required": True, "max_length": 2.5}, "A JSON integer is required"),
+        (
+            "an aggregate that is not sum or average",
+            {"kind": "number", "name": "rate", "required": True, "integer": False, "aggregate": "median"},
+            "aggregate",
+        ),
+        ("an empty unit", {"kind": "number", "name": "amount", "required": True, "integer": False, "unit": ""}, "unit"),
+        ("unit on a text node", {"kind": "text", "name": "name", "required": True, "unit": "m"}, "unit"),
+        ("aggregate on a text node", {"kind": "text", "name": "label", "required": True, "aggregate": "sum"}, "aggregate"),
+        ("options on a text node", {"kind": "text", "name": "tier", "required": True, "options": [{"value": "a", "label": "A"}]}, "options"),
+        ("an empty examples list", {"kind": "text", "name": "headline", "required": True, "examples": []}, "examples"),
+        ("a boolean example", {"kind": "number", "name": "count", "required": True, "integer": True, "examples": [True]}, "examples"),
+        ("an object example", {"kind": "text", "name": "headline", "required": True, "examples": [{"text": "Hi"}]}, "examples"),
+        (
+            "options not following choices",
+            {"kind": "enum", "name": "tier", "required": True, "choices": ["a", "b"], "options": [{"value": "b", "label": "B"}, {"value": "a"}]},
+            "one option per choice",
+        ),
+        (
+            "fewer options than choices",
+            {"kind": "enum", "name": "tier", "required": True, "choices": ["a", "b"], "options": [{"value": "a", "label": "A"}]},
+            "one option per choice",
+        ),
+        (
+            "options carrying no words",
+            {"kind": "enum", "name": "tier", "required": True, "choices": ["a", "b"], "options": [{"value": "a"}, {"value": "b"}]},
+            "carry no label, description or tone",
+        ),
+        (
+            "a tone outside the closed set",
+            {"kind": "enum", "name": "tier", "required": True, "choices": ["a"], "options": [{"value": "a", "tone": "green"}]},
+            "tone",
+        ),
+        (
+            "an unknown member on an option",
+            {"kind": "enum", "name": "tier", "required": True, "choices": ["a"], "options": [{"value": "a", "color": "blue"}]},
+            "color",
+        ),
+        (
+            "an empty label",
+            {"kind": "enum", "name": "tier", "required": True, "choices": ["a"], "options": [{"value": "a", "label": ""}]},
+            "label",
+        ),
+        (
+            "an explicit null on an option",
+            {"kind": "enum", "name": "tier", "required": True, "choices": ["a"], "options": [{"value": "a", "label": "A", "tone": None}]},
+            "tone: null",
+        ),
+    ]
+
+
+class StoredNativeContractCases:
+    """The natives a run may store, as the corpus's `scaffold_stored_natives` pipe captures them.
+
+    Each input slot maps to the field holding its inline value; beside it, the contract's
+    `json_schema` states a stored value's fields, and none of them is required.
+    """
+
+    PIPE_REF: ClassVar[str] = "input_semantics_scaffold.scaffold_stored_natives"
+    STORED_VALUE_FIELDS: ClassVar[tuple[str, ...]] = ("url", "size", "mime_type", "preview")
+    VALUE_FIELD_BY_SLOT: ClassVar[dict[str, str]] = {
+        "markdown_in": "text",
+        "webpage_in": "inner_html",
+        "payload_in": "json_obj",
+        "memo_in": "text",
+    }
+    VALUE_FIELD_BY_NATIVE: ClassVar[dict[str, str]] = {
+        "native.Text": "text",
+        "native.Markdown": "text",
+        "native.Html": "inner_html",
+        "native.JSON": "json_obj",
+    }
+
+
 class PipeIOContractWireNodes:
     """Hand-written contract entries probing the closed shapes of `mthds.protocol.pipe_io_contracts`."""
 
-    _TEXT_SCHEMA: ClassVar[dict[str, Any]] = {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}
+    # A `native.Text` payload as the standard pins it from 9.0.0: the inline `text` or a stored value's
+    # `url`, neither required. The contract models treat `json_schema` as opaque, so only realism rides
+    # on it.
+    _TEXT_SCHEMA: ClassVar[dict[str, Any]] = {"type": "object", "properties": {"text": {"type": "string"}, "url": {"type": "string"}}}
     _OUTPUT: ClassVar[dict[str, Any]] = {
         "concept_ref": "legal.Summary",
         "multiplicity": "single",
@@ -636,7 +795,10 @@ class SlotSignatureCases:
 
 
 class CompactSlotCases:
-    """Top-level slots the shared fixture corpus holds no example of, each a slot a method may author.
+    """Top-level slots whose projection rule is stated by name, each a slot a method may author.
+
+    Some the shared fixture corpus holds no example of; others it captures too, and stating the rule
+    here makes a regression fail by name rather than as a wall of differing bytes.
 
     The corpus captures no plural native slot at all, and the envelope rule is decided per element:
     what an input shaper is handed at a plural slot is one element at a time. `native.Date` is the
@@ -646,7 +808,7 @@ class CompactSlotCases:
 
     DATE_PAYLOAD: ClassVar[list[InputFormField]] = [
         DateField(name="date", required=True, datetime=False),
-        TextField(name="time", required=False, format="time"),
+        TextField(name="time", required=False, format=ContractFormat.TIME),
     ]
 
     ENVELOPE_RETENTION: ClassVar[list[tuple[str, InputFormField, bool]]] = [
@@ -744,6 +906,46 @@ class CompactSlotCases:
             BooleanField(name="yes_no_in", concept_ref="native.YesNo", required=True, presence=PresenceMarker.PLAIN, gating=True),
             False,
             False,
+        ),
+    ]
+
+    # `native.JSON` and a concept refining it, as the input-form descriptor states them: an object
+    # holding one `unknown` `json_obj`. The stored-value fields its pinned blueprint also carries
+    # (`url`, `size`, `mime_type`, `preview`) are absent, because the descriptor leaves them out.
+    JSON_PAYLOAD: ClassVar[list[InputFormField]] = [UnknownField(name="json_obj", required=True)]
+
+    # Each case carries the compact slot it projects to: the bare object a shaper reads literally at
+    # a `JSON` position, never the `{concept, content}` envelope nor a `{"json_obj": …}` mapping.
+    JSON_SLOTS: ClassVar[list[tuple[str, InputFormField, Any]]] = [
+        (
+            "a JSON slot unwraps to the object itself",
+            ObjectField(name="json_in", concept_ref="native.JSON", required=True, presence=PresenceMarker.PLAIN, gating=True, fields=JSON_PAYLOAD),
+            {},
+        ),
+        (
+            "a concept refining JSON unwraps the same way, read through its refines chain",
+            ObjectField(
+                name="payload_in",
+                concept_ref="scaffold.Payload",
+                refines=["native.JSON"],
+                required=True,
+                presence=PresenceMarker.PLAIN,
+                gating=True,
+                fields=JSON_PAYLOAD,
+            ),
+            {},
+        ),
+        (
+            "a list of JSON unwraps each element: the question is the element's, never the list's",
+            ListField(
+                name="jsons_in",
+                concept_ref="native.JSON",
+                required=True,
+                presence=PresenceMarker.PLAIN,
+                gating=False,
+                item=ObjectItem(concept_ref="native.JSON", required=True, fields=JSON_PAYLOAD),
+            ),
+            [{}],
         ),
     ]
 
@@ -1041,6 +1243,35 @@ class MethodFileMaps:
 
     # Text a JSON writer escapes (a quote, a tab, a backslash), with a character UTF-8 writes as two bytes.
     ESCAPED_TEXT: ClassVar[bytes] = 'title = "Café"\n\tbody \\ end\n'.encode()
+
+
+class PipeCodeCases:
+    """Pipe codes a caller hands the pipelex CLI runner: references of the standard's grammar, and codes it refuses."""
+
+    # (topic, pipe code): each form the standard writes a pipe reference in.
+    VALID: ClassVar[list[tuple[str, str]]] = [
+        ("a bare pipe code", "answer"),
+        ("a code with digits and doubled underscores", "step__2_"),
+        ("a domain-qualified reference", "legal.contracts.answer"),
+        ("a package-qualified reference", "docproc->extraction.extract_text"),
+    ]
+
+    # (topic, pipe code): codes outside the grammar, those starting with a dash first, which the CLI would read as options.
+    INVALID: ClassVar[list[tuple[str, str]]] = [
+        ("a short option", "-L"),
+        ("a long option with its value", "--output-dir=elsewhere"),
+        ("the end of options", "--"),
+        ("a help flag", "--help"),
+        ("a dash-led domain", "-x.answer"),
+        ("a concept code", "Answer"),
+        ("a code starting with a digit", "1answer"),
+        ("a trailing dot", "answer."),
+        ("consecutive dots", "legal..answer"),
+        ("a space", "answer --dry-run"),
+        ("an empty alias", "->extraction.answer"),
+        ("a package alias with no domain", "docproc->extract_text"),
+        ("a bundle path", "methods/main.mthds"),
+    ]
 
 
 class BlobWireBodies:
