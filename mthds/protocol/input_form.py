@@ -1,4 +1,4 @@
-"""Wire models for the input-form descriptor — mirrors `docs/spec/input-form-descriptor.md` (the standard's normative page, `mthds` v0.9.0).
+"""Wire models for the input-form descriptor — mirrors `docs/spec/input-form-descriptor.md` (the standard's normative page, MTHDS standard `9.2.0`).
 
     input_form : InputForm = dict[pipe_ref, PipeInputFormDescriptor]
         PipeInputFormDescriptor.fields : list[InputFormField], in authored input order
@@ -20,14 +20,28 @@ offline from a resolved library, and it is keyed by the same `pipe_ref` set as
 `mthds.protocol.pipe_io_contracts`. These models type it wherever it is obtained, and they
 are deliberately free of anything runtime-specific so that an engine imports them for what
 it emits rather than restating them. The `hints` slot's shape follows
-`docs/spec/intent-hints.md`.
+`docs/spec/intent-hints.md`, and the words the standard defines for its `intent`, `role` and
+`part` keys are typed in `mthds.protocol.intent_hints`.
+
+Contract facts. Since `9.2.0` the language authors the constraint slots (the four numeric
+bounds, `min_length`, `max_length`, `pattern`, `format`) and the description slots (`unit` and
+`aggregate` on a `number` node, `examples` on every node) as contract facts, and a producer
+states each one the method authors on the node of the site that declares it: a field's on the
+field's node, a slot's on the top-level node, or on a plural slot's `item`. These models check
+each slot's own shape — a length is a non-negative integer, `format` is one of the language's
+formats or `time` (`ContractFormat`), `aggregate` is `sum` or `average`, `examples` is a
+non-empty list of strings and numbers — and leave the relations between facts (contradictory
+bounds, an example breaking a constraint) to the producer's validation of the method, since the
+descriptor is a presentation view and no validator of payloads. An `enum` node's `options` is the
+one exception, because its rule is a fact of the node alone: it lists one `ChoiceOption` per value
+of `choices`, in the same order, and appears only when at least one option carries a word.
 
 Why a discriminated union rather than one model with optional per-kind slots. The page
 discriminates on `kind`, gives each kind its own additional slots (`datetime` on `date`,
-`integer` and the bounds on `number`, `choices` on `enum`, `fields` on `object`, `item` and
-`item_count` on `list`, the constraint slots on the text kinds) and declares every field
-descriptor a closed shape. One model carrying every slot as optional could only reject
-members the standard never defined at all: it would let a `text` node smuggle `choices` and
+`integer`, the bounds, `unit` and `aggregate` on `number`, `choices` and `options` on `enum`,
+`fields` on `object`, `item` and `item_count` on `list`, the constraint slots on the text kinds)
+and declares every field descriptor a closed shape. One model carrying every slot as optional
+could only reject members the standard never defined at all: it would let a `text` node smuggle `choices` and
 a `boolean` node carry `item_count`, and an after-validator would have to restate the page's
 whole table by hand to catch that. A union of per-kind models, each `extra="forbid"`, makes
 the table the shape itself — a slot that does not belong to a kind is an unknown member of
@@ -80,9 +94,10 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Self, TypeAlias, cast
 
-from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, StrictStr, model_serializer, model_validator
 
 from mthds.protocol.pipe_io_contracts import PresenceMarker
+from mthds.protocol.problem.json_types import JsonNumber
 
 
 class FieldKind(StrEnum):
@@ -105,6 +120,92 @@ class FieldKind(StrEnum):
     OBJECT = "object"
     LIST = "list"
     UNKNOWN = "unknown"
+
+
+class ContractFormat(StrEnum):
+    """The `format` a text node may carry: the language's formats, plus `time`.
+
+    The first seven are the closed set the language authors as a text field's or slot's `format`
+    contract fact, each the JSON Schema format of the same name. `time` is not a value an author
+    writes: the `time` field type and `native.Time` produce it, as a `text` node with
+    `format: "time"`. Since `9.2.0` a producer emits no other value, so a node carrying one fails
+    the parse.
+    """
+
+    EMAIL = "email"
+    URI = "uri"
+    DATE_TIME = "date-time"
+    UUID = "uuid"
+    HOSTNAME = "hostname"
+    IPV4 = "ipv4"
+    IPV6 = "ipv6"
+    TIME = "time"
+
+
+class Aggregate(StrEnum):
+    """How the values of a number-valued field combine across the records that hold it.
+
+    A consumer presenting several records together may show the sum or the average a field
+    declares, counted in the field's effective unit, and never a total or an average of a field
+    that declares no `aggregate`.
+    """
+
+    SUM = "sum"
+    AVERAGE = "average"
+
+
+class OptionTone(StrEnum):
+    """How a choice option reads to a person, never a colour; an option without a tone reads as `neutral`.
+
+    A consumer maps a tone to its own palette or icon, and never infers one from an option's value
+    or label.
+    """
+
+    POSITIVE = "positive"
+    CAUTION = "caution"
+    NEGATIVE = "negative"
+    NEUTRAL = "neutral"
+
+
+ExampleValue: TypeAlias = StrictStr | JsonNumber
+"""One authored example, as the value itself in JSON: a string, a number, or an ISO 8601 string for a
+date, a date-time or a time. Never a boolean, and never a string standing for a number."""
+
+
+def _drop_absent(dumped: dict[str, Any]) -> dict[str, Any]:
+    """The wire form of a dumped model: every slot that does not apply (`None`) left out, applicable falsy values kept."""
+    return {slot: value for slot, value in dumped.items() if value is not None}
+
+
+class ChoiceOption(BaseModel):
+    """One option of an `enum` node's `options`: its value, and the words and tone the method gives it.
+
+    `value` is the option's value exactly as `choices` lists it at the same position, so it may be
+    any string a `choices` list holds, the empty string included for a list written before option
+    tables existed. `label`, `description` and `tone` are each present only when the option declares
+    them, and a declared word is never empty. Only `value` matters to a payload; the rest is
+    presentation. Closed shape (`extra="forbid"`), absent never `null`.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: str
+    label: Annotated[str, Field(min_length=1)] | None = None
+    """The option's name for people, such as `Under watch` for the value `HIGH_RISK`."""
+    description: Annotated[str, Field(min_length=1)] | None = None
+    """What choosing the option means."""
+    tone: OptionTone | None = None
+    """How the option reads to a person; absent reads as `neutral`."""
+
+    @property
+    def carries_words(self) -> bool:
+        """Whether the option declares a label, a description or a tone, which is what puts `options` on its node."""
+        return self.label is not None or self.description is not None or self.tone is not None
+
+    @model_serializer(mode="wrap")
+    def serialize_without_absent_words(self, handler: SerializerFunctionWrapHandler):
+        """Drop the words the option does not declare. Unannotated for the reason `InputFormItemBase`'s serializer gives."""
+        return _drop_absent(handler(self))
 
 
 class InputFormItemBase(BaseModel):
@@ -135,7 +236,8 @@ class InputFormItemBase(BaseModel):
     concept refines nothing. "Does this refine `native.X`?" is a membership test on this list."""
 
     description: str | None = None
-    """Helper text, from the authored concept or field description."""
+    """Helper text: on a top-level field, the input slot's own `description` when it declares one, and
+    otherwise its concept's; on a nested field, the field's description."""
 
     required: bool
     """On a top-level field, the caller must supply the slot — derived as `presence != "optional"`,
@@ -161,8 +263,10 @@ class InputFormItemBase(BaseModel):
     `null` a schema projection attaches to every optional field is an emission artifact and is never
     reported here. Always beside `required: false`: the pair with `required: true` is rejected."""
 
-    examples: list[Any] | None = None
-    """Example values for the field — shaped now, filled by the language later; advisory."""
+    examples: Annotated[list[ExampleValue], Field(min_length=1)] | None = None
+    """The site's authored `examples` contract fact, each as the value itself in JSON: a string, a number,
+    or an ISO 8601 string for a date, a date-time or a time. Non-empty when present. A description, never
+    a constraint: no value is invalid for being unlike them."""
 
     hints: dict[str, str] | None = None
     """The node's effective intent hints: the final key-by-key merge the language defines, so a
@@ -207,21 +311,22 @@ class InputFormItemBase(BaseModel):
         what `test_serialization_schema_states_the_per_kind_shape` pins. The dumped mapping is
         `dict[str, Any]` all the same, and the type checkers infer it from the body.
         """
-        dumped: dict[str, Any] = handler(self)
-        wire = {slot: value for slot, value in dumped.items() if value is not None}
+        wire = _drop_absent(handler(self))
         leading = {slot: wire.pop(slot) for slot in ("kind", "name") if slot in wire}
         return {**leading, **wire}
 
 
 class TextValuedItemBase(InputFormItemBase):
-    """The constraint slots the text kinds (`text`, `prose`) share, stated where a producer holds them."""
+    """The constraint slots the text kinds (`text`, `prose`) share: the site's contract facts, as the method authors them."""
 
-    min_length: int | None = None
-    max_length: int | None = None
+    min_length: Annotated[int, Field(ge=0)] | None = None
+    """The fewest characters the value holds, counted in Unicode code points."""
+    max_length: Annotated[int, Field(ge=0)] | None = None
+    """The most characters the value holds, counted in Unicode code points."""
     pattern: str | None = None
-    format: str | None = None
-    """An open string set carrying the schema formats the `date` kind does not absorb (`time`, `uri`, …).
-    A `native.Time` slot and a `type = "time"` field are `text` with `format: "time"`."""
+    """A regular expression in the ECMA-262 dialect JSON Schema's `pattern` uses, matching anywhere in the value unless anchored."""
+    format: ContractFormat | None = None
+    """One of the language's formats, or `time`, which a `native.Time` slot and a `type = "time"` field produce as `text`."""
 
 
 class TextItem(TextValuedItemBase):
@@ -256,6 +361,16 @@ class NumberItem(InputFormItemBase):
     exclusive_minimum: int | float | None = None
     exclusive_maximum: int | float | None = None
 
+    unit: Annotated[str, Field(min_length=1)] | None = None
+    """The site's effective unit: the site's own `unit`, or else the unit of the concept that types it —
+    an ISO 4217 currency code such as `EUR`, `percent`, or a unit of measure such as `kg`. A description:
+    a consumer shows the number in it, and converts nothing. Carried as written, so that a unit a later
+    version of the standard adds parses here."""
+
+    aggregate: Aggregate | None = None
+    """How the field's values combine across records, `sum` or `average`. Only a structure field
+    declares one: an input slot holds one value, never a column."""
+
 
 class BooleanItem(InputFormItemBase):
     """`boolean` — true or false."""
@@ -268,8 +383,29 @@ class EnumItem(InputFormItemBase):
 
     kind: Literal[FieldKind.ENUM] = FieldKind.ENUM
     choices: list[str]
-    """The allowed values, verbatim. Required, and always a list even for a single choice, so that
-    no consumer has to read a single-value form."""
+    """The option values, in declared order. Required, and always a list even for a single choice, so
+    that no consumer has to read a single-value form. A renderer reading `choices` alone stays correct."""
+
+    options: list[ChoiceOption] | None = None
+    """The words and tone of each option, present only when at least one option of the site carries a
+    `label`, a `description` or a `tone`: one `ChoiceOption` per option, in the order of `choices`."""
+
+    @model_validator(mode="after")
+    def validate_options_follow_choices(self) -> Self:
+        """`options` lists the values of `choices` in the same order, and is present only when an option carries a word."""
+        if self.options is None:
+            return self
+        option_values = [option.value for option in self.options]
+        if option_values != self.choices:
+            msg = (
+                f"The options of {self.node_label} list the values {option_values!r} where its choices are {self.choices!r}: "
+                "one option per choice, in the same order"
+            )
+            raise ValueError(msg)
+        if not any(option.carries_words for option in self.options):
+            msg = f"The options of {self.node_label} carry no label, description or tone: a node whose options carry no words has no 'options' member"
+            raise ValueError(msg)
+        return self
 
 
 class DocumentItem(InputFormItemBase):
@@ -313,8 +449,8 @@ def _check_no_explicit_nulls(*, node: dict[str, Any], position: str) -> None:
 
     `default_value` is the one carve-out — its `null` IS "no default" per the page, opaque authored
     content rather than a non-canonical spelling of absence. Recurses through the two structural
-    slots (`fields`, `item`); everything else a node carries is scalar or opaque content. Non-dict
-    members are left to the parse itself.
+    slots (`fields`, `item`) and into each entry of an `enum` node's `options`; everything else a
+    node carries is scalar or opaque content. Non-dict members are left to the parse itself.
     """
     for slot, value in node.items():
         if value is None and slot != "default_value":
@@ -329,6 +465,18 @@ def _check_no_explicit_nulls(*, node: dict[str, Any], position: str) -> None:
                     f"Nested {_raw_node_label(node=nested, fallback='field')} of {_raw_node_label(node=node, fallback='an object node')}"
                 )
                 _check_no_explicit_nulls(node=nested, position=nested_position)
+    raw_options = node.get("options")
+    if isinstance(raw_options, list):
+        for index_option, raw_option in enumerate(cast("list[Any]", raw_options)):
+            if isinstance(raw_option, dict):
+                option = cast("dict[str, Any]", raw_option)
+                for slot, value in option.items():
+                    if value is None:
+                        msg = (
+                            f"Option {index_option} of {position} carries '{slot}: null': "
+                            "a word an option does not declare is absent from the wire, never null"
+                        )
+                        raise ValueError(msg)
     raw_item = node.get("item")
     if isinstance(raw_item, dict):
         item = cast("dict[str, Any]", raw_item)
