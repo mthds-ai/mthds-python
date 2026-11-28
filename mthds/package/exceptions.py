@@ -1,3 +1,6 @@
+from mthds.package.manifest.package_reason import ManifestPackageReason
+
+
 class MthdsPackageError(Exception):
     """Base exception for all mthds package management errors."""
 
@@ -15,7 +18,29 @@ class ManifestParseError(ManifestError):
 
 
 class ManifestValidationError(ManifestError):
-    pass
+    """Raised when a parsed manifest breaks a rule of the manifest format.
+
+    `reason` names the `method.package_invalid` reason the broken rule gives when the format names
+    one, such as `result_line_without_main_pipe`, and is `None` for every other rule, which a
+    runtime reports under a reason of its own.
+    """
+
+    def __init__(self, message: str = "", *, reason: ManifestPackageReason | None = None) -> None:
+        self.reason = reason
+        super().__init__(message)
+
+
+class ManifestRuleError(ValueError):
+    """Raised by a `MethodsManifest` validator for a rule whose `method.package_invalid` reason the manifest format names.
+
+    A `ValueError`, so that pydantic reports it as any refused value, keeping the instance in the
+    error's context; `parse_methods_toml` reads the reason back from there into
+    `ManifestValidationError.reason`.
+    """
+
+    def __init__(self, message: str, *, reason: ManifestPackageReason) -> None:
+        self.reason = reason
+        super().__init__(message)
 
 
 class ManifestReadError(ManifestError):

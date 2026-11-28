@@ -5,6 +5,8 @@ from typing import Any, Final, Self, cast
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from mthds.method_tree.gitignore import check_exclude_patterns
+from mthds.package.exceptions import ManifestRuleError
+from mthds.package.manifest.package_reason import ManifestPackageReason
 from mthds.package.manifest.validation import is_domain_code_valid, is_pipe_code_valid
 from mthds.package.semver import parse_constraint, parse_version, version_satisfies
 
@@ -34,7 +36,7 @@ ADDRESS_PATTERN = re.compile(r"^[a-zA-Z0-9._-]+\.[a-zA-Z0-9._-]+/[a-zA-Z0-9._/-]
 
 RESERVED_DOMAINS: frozenset[str] = frozenset({"native", "mthds", "pipelex"})
 
-MTHDS_STANDARD_VERSION: Final[str] = "9.0.0"
+MTHDS_STANDARD_VERSION: Final[str] = "9.2.0"
 """The MTHDS standard version this library implements.
 
 This is a copy of a cut made by the standard, and the only place this library
@@ -203,6 +205,10 @@ class MethodsManifest(BaseModel):
     main_pipe: str | None = None
     exclude: list[str] = Field(default_factory=list)
     categories: list[str] = Field(default_factory=list)
+    result_line: str | None = None
+    """A Jinja2 template wording a finished run of `main_pipe` in one line, reading the main pipe's output as `output`."""
+    examples: list[str] = Field(default_factory=list)
+    """Files of the method's tree, each holding a complete set of example inputs for `main_pipe`, in the order a consumer offers them."""
 
     exports: dict[str, DomainExports] = Field(default_factory=dict)
 
@@ -339,6 +345,21 @@ class MethodsManifest(BaseModel):
                 raise ValueError(msg)
         return categories
 
+    @field_validator("result_line")
+    @classmethod
+    def validate_result_line(cls, result_line: str | None) -> str | None:
+        """A result line is a template with something in it; the template itself is checked by the runtime that renders it.
+
+        An empty template, or one holding only white space, which would render to no line at all, is
+        refused with the reason `result_line_invalid`. Whether the text parses as a Jinja2 template
+        and reads no free variable but `output` is left to the runtime, which holds the template
+        engine and the main pipe's output concept, and reports a fault under that same reason.
+        """
+        if result_line is not None and not result_line.strip():
+            msg = "result_line must not be empty: it is a template wording a finished run of the main pipe in one line."
+            raise ManifestRuleError(msg, reason=ManifestPackageReason.RESULT_LINE_INVALID)
+        return result_line
+
     @field_validator("mthds_version")
     @classmethod
     def validate_mthds_version(cls, mthds_version: str | None) -> str | None:
@@ -361,6 +382,24 @@ class MethodsManifest(BaseModel):
                     f"Reserved domains ({', '.join(sorted(RESERVED_DOMAINS))}) cannot be used in package exports."
                 )
                 raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def validate_main_pipe_for_presentation(self) -> Self:
+        """`result_line` and `examples` each require the manifest's own `main_pipe`: one reads its output, the other fills its inputs.
+
+        An empty `examples` array declares no example, as leaving the key out does, so it needs no
+        main pipe. Whether each example names a file of the tree and holds a valid set of inputs is
+        the runtime's to judge, holding the tree and the main pipe's resolved inputs.
+        """
+        if self.main_pipe is not None:
+            return self
+        if self.result_line is not None:
+            msg = "result_line requires main_pipe: the result line reads the output of the manifest's own main pipe."
+            raise ManifestRuleError(msg, reason=ManifestPackageReason.RESULT_LINE_WITHOUT_MAIN_PIPE)
+        if self.examples:
+            msg = "examples requires main_pipe: each example is a set of inputs for the manifest's own main pipe."
+            raise ManifestRuleError(msg, reason=ManifestPackageReason.EXAMPLES_WITHOUT_MAIN_PIPE)
         return self
 
     @model_validator(mode="after")
