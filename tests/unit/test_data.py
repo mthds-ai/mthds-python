@@ -471,6 +471,9 @@ class ContractFactWireNodes:
     REFUSED: ClassVar[list[tuple[str, dict[str, Any], str]]] = [
         ("a format outside the language's set", {"kind": "text", "name": "phone", "required": True, "format": "phone"}, "format"),
         ("a negative length", {"kind": "text", "name": "code", "required": True, "max_length": -1}, "max_length"),
+        ("a boolean length", {"kind": "text", "name": "code", "required": True, "min_length": True}, "A JSON integer is required"),
+        ("a length written as a string", {"kind": "text", "name": "code", "required": True, "max_length": "3"}, "A JSON integer is required"),
+        ("a fractional length", {"kind": "text", "name": "code", "required": True, "max_length": 2.5}, "A JSON integer is required"),
         (
             "an aggregate that is not sum or average",
             {"kind": "number", "name": "rate", "required": True, "integer": False, "aggregate": "median"},

@@ -97,7 +97,7 @@ from typing import Annotated, Any, Literal, Self, TypeAlias, cast
 from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, StrictStr, model_serializer, model_validator
 
 from mthds.protocol.pipe_io_contracts import PresenceMarker
-from mthds.protocol.problem.json_types import JsonNumber
+from mthds.protocol.problem.json_types import JsonInteger, JsonNumber
 
 
 class FieldKind(StrEnum):
@@ -319,9 +319,9 @@ class InputFormItemBase(BaseModel):
 class TextValuedItemBase(InputFormItemBase):
     """The constraint slots the text kinds (`text`, `prose`) share: the site's contract facts, as the method authors them."""
 
-    min_length: Annotated[int, Field(ge=0)] | None = None
+    min_length: Annotated[JsonInteger, Field(ge=0)] | None = None
     """The fewest characters the value holds, counted in Unicode code points."""
-    max_length: Annotated[int, Field(ge=0)] | None = None
+    max_length: Annotated[JsonInteger, Field(ge=0)] | None = None
     """The most characters the value holds, counted in Unicode code points."""
     pattern: str | None = None
     """A regular expression in the ECMA-262 dialect JSON Schema's `pattern` uses, matching anywhere in the value unless anchored."""
