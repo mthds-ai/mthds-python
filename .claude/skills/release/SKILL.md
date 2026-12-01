@@ -3,8 +3,9 @@ name: release
 description: >
   Cut a release of mthds-python, the `mthds` Python package published to PyPI:
   the release/vX.Y.Z worktree, the pyproject.toml bump and the uv.lock that
-  follows, the changelog entry, the quality gates, the corpus parity check
-  against mthds-js, one commit, and a pull request to main. Use when the user
+  follows, the changelog entry, the lint and type gates, the corpus parity check
+  against mthds-js, one commit, and a pull request to main whose green CI
+  is the test gate. Use when the user
   says "release", "cut a release", "bump version", "prepare a release", "make a
   release", "ship it", "create release branch", "promote dev to main", "tag a
   version", or any variation of shipping a new version of the mthds Python
@@ -48,14 +49,15 @@ git fetch --tags --prune origin && git tag --list vX.Y.Z                        
 Run in the worktree, in this order, before the commit:
 
 1. **`make agent-check`** — unused imports, ruff format, ruff lint, pyright, mypy. **It rewrites files** (`fix-unused-imports`, `format`, and `lint`, which is `ruff check --fix`), so whatever it touches joins the release commit. These are the fixing counterparts of exactly what `lint-check.yml` runs read-only on the pull request — `merge-check-ruff-format`, `merge-check-ruff-lint`, `merge-check-pyright`, `merge-check-mypy` — across every supported Python, so a red one here is a red pull request there. Red blocks the release: fix the code, never loosen the target. `make check` additionally runs pylint, which no workflow does; it is not part of this flow.
-2. **`make agent-test`** — the pytest suite, quiet unless it fails. `tests-check.yml` runs `make gha-tests` (`pytest --exitfirst --quiet`) on every supported Python, so a failure here is the pull request's failure too.
-3. **The protocol fixture corpus, against `mthds-js`.** `tests/fixtures/protocol/` is committed byte-identically in this repo and in `mthds-js`, and `protocol-corpus-parity.yml` checks the sibling out on every pull request and fails on any difference, so a release promoting a one-sided recapture opens red. Read the sibling's checkout before committing, with the workflow's own exclusions:
+2. **The protocol fixture corpus, against `mthds-js`.** `tests/fixtures/protocol/` is committed byte-identically in this repo and in `mthds-js`, and `protocol-corpus-parity.yml` checks the sibling out on every pull request and fails on any difference, so a release promoting a one-sided recapture opens red. Read the sibling's checkout before committing, with the workflow's own exclusions:
 
    ```bash
    diff --recursive --brief -x README.md -x '*.fixture.ts' tests/fixtures/protocol ../mthds-js/tests/fixtures/protocol
    ```
 
    That reads `mthds-js`'s main checkout, which under the main-checkout invariant sits on `dev` — the branch CI falls back to — so bring it current before trusting a green result, and treat the CI job as the authority. A difference is never repaired on the release branch: the capture is regenerated from `pipelex` and copied into both mirrors at once, which is the `projection-corpus-update` skill's job and a separate pull request in each repo, and the release waits for both. The mechanics are `tests/fixtures/protocol/README.md`, and the cross-repo authority is `conformance/scripts/check-protocol-fixture-parity.py`.
+
+**No local test suite.** In this public repository the release does not run `make agent-test` or any other full pytest run on the laptop. The tests run in CI: `tests-check.yml` runs `make gha-tests` (`pytest --exitfirst --quiet`) on every supported Python on the release pull request, and its green `Tests (all)`, together with every other check below, on the pull request's last head is the gate before the merge into `main`. A red test there is fixed on the release branch and pushed, which starts the next run by itself; the merge waits for that run to go green.
 
 ## The release commit
 
@@ -68,7 +70,7 @@ Run in the worktree, in this order, before the commit:
 - **`changelog-check.yml`** — `CHANGELOG.md` carries a `## [vX.Y.Z] - ` heading for the version in `pyproject.toml`. It asserts nothing about `[Unreleased]`; leaving none behind is the play's rule, not CI's.
 - **`package-check.yml`** (`uv-lock-check`, on every pull request) — `uv lock --locked` leaves `uv.lock` unchanged.
 - **`lint-check.yml`** — the merge checks on every supported Python; the aggregator job `Lint (all versions)` is the single required status.
-- **`tests-check.yml`** — `make gha-tests` on every supported Python; the aggregator job `Tests (all)` is the single required status.
+- **`tests-check.yml`** — `make gha-tests` on every supported Python; the aggregator job `Tests (all)` is the single required status, and since no local suite runs before the release, this is where the release is tested.
 - **`protocol-corpus-parity.yml`** — `tests/fixtures/protocol/` byte-identical with `mthds-js`, excluding `README.md` and the `*.fixture.ts` twins. It prefers the sibling's branch of the same name as the head and falls back to the sibling's `dev`. A `release/vX.Y.Z` head therefore reaches `dev` only when `mthds-js` holds no branch of that exact name: a release branch left on the sibling's origin after its own merge would be matched instead, and the two repos' version lines are independent but not disjoint. The job's `Resolve the sibling ref` step prints the ref it chose — read that rather than assuming `dev`.
 - **`cla.yml`** — the CLA assistant, allowlisted through the `CLA_ALLOWLIST` repository variable.
 
@@ -78,6 +80,6 @@ Nothing in CI compares the new version against the one already on `main`: `versi
 
 - **No pre-release form reaches `main`.** `publish.yml` does detect a PEP 440 `a`, `b` or `rc` suffix and marks the GitHub Release a pre-release, which reads like permission — but nothing can carry such a version through: `guard-branches.yml` refuses a `release/v0.6.0rc1` head into `main` outright, and `version-check.yml` fails on the mismatch between a suffixed `pyproject.toml` version and the plain number in a `release/vX.Y.Z` branch name. Ship a plain `X.Y.Z`. The `pre-release/v*` base branch that `guard-branches.yml`'s `gate-release` job tolerates publishes nothing either, since `publish.yml` fires only on the push to `main`.
 - **The changelog heading carries the `v`** — `## [vX.Y.Z] - YYYY-MM-DD`, which is exactly what `changelog-check.yml` greps for and what `publish.yml` slices the Release notes out of. No `[Unreleased]` heading is left behind; the next change re-creates one.
-- **The fixture corpus is half of a pair.** A capture lands in `mthds-python` and `mthds-js` or in neither, so a release is also a statement that the sibling's `dev` carries the same bytes. That is what gate 3 and `protocol-corpus-parity.yml` are for.
+- **The fixture corpus is half of a pair.** A capture lands in `mthds-python` and `mthds-js` or in neither, so a release is also a statement that the sibling's `dev` carries the same bytes. That is what gate 2 and `protocol-corpus-parity.yml` are for.
 - **A release arms no follow-ups on its own.** A release files nothing in the ledger, so anything that must happen after this version ships is filed by hand in the play's step 3 with `ledger new --owner <repo> … --after-release mthds-python@X.Y.Z`, or put on an item already open with `ledger link <id> --after-release mthds-python@X.Y.Z`, and it becomes ready by itself once the `vX.Y.Z` tag is in this repo's checkout.
 - **The back-merge is a merge commit.** `dev` carries a `Merge main into dev after the vX.Y.Z release` commit after each release rather than a fast-forward; `/ledger-land` makes it, and `CHANGELOG.md` is the one conflict it expects.
