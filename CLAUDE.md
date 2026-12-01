@@ -189,7 +189,7 @@ The key to TDD is writing the test first and letting it drive your implementatio
 
 ## Running the Tests
 
-In this public repository, never run the full test suite locally (`make agent-test`, `make gha-tests`, or `make test` without `TEST=`). Run only the tests you are iterating on (`make test TEST=<expression>` or `.venv/bin/pytest <test file>`), run `make agent-check` before every push, then push and open the pull request as a draft: the CI run on the draft runs the whole suite on every supported Python, and its green result is the validation. The details are in [docs/development.md](docs/development.md#running-the-tests).
+In this public repository, never run the full test suite locally (`make agent-test`, `make gha-tests`, or `make test` without `TEST=`). Run only the tests you are iterating on (`make test TEST=<expression>` or `.venv/bin/pytest <test file>`), run `make agent-check` and `make local-test`, which runs only the tests CI never runs because they need macOS, before every push, then push and open the pull request as a draft: the CI run on the draft runs the whole suite on every supported Python, and its green result is the validation. The details are in [docs/development.md](docs/development.md#running-the-tests).
 
 ## Post-Coding Checklist
 
