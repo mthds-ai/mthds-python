@@ -57,6 +57,7 @@ make t                        - Shorthand -> test
 make tp                       - Shorthand -> test-with-prints
 make gha-tests                - Run tests for GitHub Actions (exit on first failure, quiet)
 make agent-test               - Run unit tests quietly, with full output only on failure
+make local-test               - Run only the tests CI never runs (macOS-only), beside agent-check before every push
 
 make format                   - Format with ruff format
 make lint                     - Lint with ruff check
@@ -95,7 +96,7 @@ make agent-check              - Shorthand -> fix-unused-imports format lint pyri
 endef
 export HELP
 
-.PHONY: all help env env-verbose check-uv check-uv-verbose lock install update build test test-with-prints t tp gha-tests agent-test format lint pyright mypy pylint merge-check-ruff-format merge-check-ruff-lint merge-check-pyright merge-check-mypy merge-check-pylint check-unused-imports fix-unused-imports check-TODOs vendor-tree-corpus vendor-error-registry generate-error-registry check-error-registry check-error-registry-upstream cleanderived cleanenv cleanall c cc check agent-check li
+.PHONY: all help env env-verbose check-uv check-uv-verbose lock install update build test test-with-prints t tp gha-tests agent-test local-test format lint pyright mypy pylint merge-check-ruff-format merge-check-ruff-lint merge-check-pyright merge-check-mypy merge-check-pylint check-unused-imports fix-unused-imports check-TODOs vendor-tree-corpus vendor-error-registry generate-error-registry check-error-registry check-error-registry-upstream cleanderived cleanenv cleanall c cc check agent-check li
 
 all help:
 	@echo "$$HELP"
@@ -232,6 +233,16 @@ agent-test: env
 	rm -f "$$tmpfile"; \
 	if [ $$exit_code -eq 0 ]; then echo "• All tests passed."; fi; \
 	exit $$exit_code
+
+# The tests CI never runs, because its runners are Linux: each is a pytest node id, and the set holds
+# a test only when it runs on a developer's Mac and skips on every CI runner. Inference and live suites
+# never belong here. On Linux each test skips with its own reason, which is expected.
+LOCAL_TEST_SELECTION := \
+	tests/unit/method_tree/test_method_tree_lister.py::TestMethodTreeLister::test_lone_file_named_in_another_letter_case_lists_as_held
+
+local-test: env
+	$(call PRINT_TITLE,"Testing what CI never runs")
+	$(VENV_PYTEST) -o log_level=WARNING --tb=short -q -rs $(LOCAL_TEST_SELECTION)
 
 ##########################################################################################
 ### LINTING

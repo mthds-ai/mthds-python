@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Dev tooling: `make local-test`**: runs only the tests CI never runs because they need macOS while CI runs on Linux, today the method-tree lister's letter-case test; they skip with their own reason on Linux. Nothing shipped changes.
+
 ## [v0.29.0] - 2026-11-28
 
 ### Added
