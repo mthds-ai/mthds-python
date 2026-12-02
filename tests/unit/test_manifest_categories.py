@@ -15,7 +15,7 @@ MANIFEST_WITHOUT_CATEGORIES = textwrap.dedent("""\
     description = "Legal document analysis"
 """)
 
-# The complete example of the standard's manifest format, as `v10.0.0` publishes it.
+# The complete example of the standard's manifest format, as `v9.2.0` publishes it.
 STANDARD_COMPLETE_EXAMPLE = textwrap.dedent("""\
     [package]
     name          = "nda_analyzer"
@@ -25,7 +25,7 @@ STANDARD_COMPLETE_EXAMPLE = textwrap.dedent("""\
     description   = "Legal document analysis and contract review methods."
     authors       = ["ACME Legal Tech <legal@acme.com>"]
     license       = "MIT"
-    mthds_version = ">=10.0.0"
+    mthds_version = ">=9.2.0"
     main_pipe     = "analyze_nda"
     exclude       = ["drafts/"]
     categories    = ["legal", "compliance"]

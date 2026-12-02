@@ -32,7 +32,7 @@ leaves those alone leaves this number exactly where it is, so it never tracks
 Version") for what bumps it.
 """
 
-CORE_ERROR_REGISTRY_VERSION: Final[str] = "10.0.0"
+CORE_ERROR_REGISTRY_VERSION: Final[str] = "9.2.0"
 """The version of the MTHDS core error registry this SDK reads problems against.
 
 The registry is published with each release of the standard and carries that release's
@@ -185,8 +185,7 @@ class MTHDSProtocol(Protocol, Generic[PipeOutputT]):
 
         Args:
             category: Optional deck filter (`llm`, `extract`, `img_gen`,
-                `search`, `judgment`, `transcription`, `speech_gen`). The filter
-                is closed: a runner answers a
+                `search`, `judgment`). The filter is closed: a runner answers a
                 category it does not define with a `422`.
 
         Returns:
