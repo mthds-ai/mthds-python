@@ -190,6 +190,7 @@ def _multiplicity_suffix(*, field: InputFormField) -> str:
             | FieldKind.ENUM
             | FieldKind.DOCUMENT
             | FieldKind.IMAGE
+            | FieldKind.AUDIO
             | FieldKind.OBJECT
             | FieldKind.UNKNOWN
         ):
@@ -262,6 +263,7 @@ def keeps_envelope(*, node: InputFormItem) -> bool:
             | FieldKind.ENUM
             | FieldKind.DOCUMENT
             | FieldKind.IMAGE
+            | FieldKind.AUDIO
             | FieldKind.UNKNOWN
         ):
             return False
@@ -282,7 +284,7 @@ def slot_content_key(*, node: InputFormItem) -> str | None:
             return DATE_CONTENT_KEY
         case FieldKind.ENUM:
             return TEXT_CONTENT_KEY
-        case FieldKind.IMAGE | FieldKind.DOCUMENT:
+        case FieldKind.IMAGE | FieldKind.DOCUMENT | FieldKind.AUDIO:
             return FILE_CONTENT_KEY
         case FieldKind.OBJECT | FieldKind.LIST | FieldKind.UNKNOWN:
             return None
@@ -317,7 +319,7 @@ def _leaf_placeholder(*, node: InputFormItem, name: str) -> Any:
             if node.choices:
                 return node.choices[0]
             return f"{name}_value"
-        case FieldKind.IMAGE | FieldKind.DOCUMENT:
+        case FieldKind.IMAGE | FieldKind.DOCUMENT | FieldKind.AUDIO:
             return f"{MOCK_URL_PREFIX}{FILE_CONTENT_KEY}"
         case FieldKind.OBJECT | FieldKind.LIST | FieldKind.UNKNOWN:
             msg = f"Not a leaf kind: {node.kind}"
@@ -339,7 +341,7 @@ def _item_repetitions(*, item_count: int | None) -> int:
 def project_value(*, node: InputFormItem, name: str) -> Any:
     """The value one descriptor node takes inside a content mapping.
 
-    A scalar-typed node is its bare placeholder; a concept-typed one (`image`, `document`, `object`)
+    A scalar-typed node is its bare placeholder; a concept-typed one (`image`, `document`, `audio`, `object`)
     is the content mapping its concept carries, because that is what sits at the field in the
     payload.
 
@@ -355,7 +357,7 @@ def project_value(*, node: InputFormItem, name: str) -> Any:
             if content_key is not None:
                 return {content_key: _leaf_placeholder(node=node, name=content_key)}
             return _leaf_placeholder(node=node, name=name)
-        case FieldKind.IMAGE | FieldKind.DOCUMENT:
+        case FieldKind.IMAGE | FieldKind.DOCUMENT | FieldKind.AUDIO:
             return {FILE_CONTENT_KEY: _leaf_placeholder(node=node, name=FILE_CONTENT_KEY)}
         case FieldKind.OBJECT:
             return {member.name: project_value(node=member, name=member.name) for member in node.fields}
@@ -383,6 +385,7 @@ def _slot_content(*, node: InputFormItem, name: str) -> Any:
             | FieldKind.BOOLEAN
             | FieldKind.ENUM
             | FieldKind.IMAGE
+            | FieldKind.AUDIO
             | FieldKind.DOCUMENT
         ):
             return project_value(node=node, name=name)
@@ -431,6 +434,7 @@ def _compact_slot(*, field: InputFormField) -> Any:
             | FieldKind.BOOLEAN
             | FieldKind.ENUM
             | FieldKind.IMAGE
+            | FieldKind.AUDIO
             | FieldKind.DOCUMENT
         ):
             return _compact_value(node=field, name=field.name)

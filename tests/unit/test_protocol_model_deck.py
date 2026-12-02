@@ -8,15 +8,17 @@ from tests.unit.test_data import ModelDeckWireBodies
 class TestProtocolModelDeck:
     def test_categories_are_the_protocols(self) -> None:
         """The enum carries the protocol's categories, in the order the specification lists them."""
-        assert list(ModelCategory) == ["llm", "extract", "img_gen", "search", "judgment"]
+        assert list(ModelCategory) == ["llm", "extract", "img_gen", "search", "judgment", "transcription", "speech_gen"]
 
     @pytest.mark.parametrize(
         ("topic", "index_entry", "expected_name", "expected_type"),
         [
             ("a category every protocol version defines", 0, "gpt-test", ModelCategory.LLM),
             ("the judgment category", 1, "judge-test", ModelCategory.JUDGMENT),
-            ("a category this package does not recognize", 2, "speech-test", "speech_to_text"),
-            ("an entry with no category", 3, "untyped-test", None),
+            ("the transcription category of protocol 2.1.0", 2, "whisper-test", ModelCategory.TRANSCRIPTION),
+            ("the speech generation category of protocol 2.1.0", 3, "voice-test", ModelCategory.SPEECH_GEN),
+            ("a category this package does not recognize", 4, "video-test", "video_gen"),
+            ("an entry with no category", 5, "untyped-test", None),
         ],
     )
     def test_deck_keeps_every_entry_whatever_its_category(
@@ -31,7 +33,7 @@ class TestProtocolModelDeck:
         """
         deck = ModelDeck.model_validate(ModelDeckWireBodies.MIXED_CATEGORIES)
 
-        assert [model.name for model in deck.models] == ["gpt-test", "judge-test", "speech-test", "untyped-test"], topic
+        assert [model.name for model in deck.models] == ["gpt-test", "judge-test", "whisper-test", "voice-test", "video-test", "untyped-test"], topic
         entry = deck.models[index_entry]
         assert entry.name == expected_name, topic
         assert entry.type == expected_type, topic

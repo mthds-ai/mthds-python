@@ -19,7 +19,7 @@ from mthds.protocol.inputs_template import (
     project_inputs_template,
     render_inputs_template,
 )
-from tests.unit.test_data import CompactSlotCases, SlotSignatureCases
+from tests.unit.test_data import AudioFormCases, CompactSlotCases, SlotSignatureCases
 
 EMPTY_DESCRIPTOR = PipeInputFormDescriptor(fields=[])
 
@@ -102,3 +102,15 @@ class TestInputsTemplateRendering:
         assert elements[0] is not elements[1]
         elements[0]["label"] = "filled in by the caller"
         assert elements[1]["label"] != elements[0]["label"]
+
+    def test_an_audio_slot_projects_as_a_file_leaf(self):
+        # The shared corpus holds no `audio` slot until the reference engine carries `native.Audio`,
+        # so the rule is pinned here: an `audio` node is a file leaf exactly as an `image` or a
+        # `document` is, its compact form the bare URL a shaper takes back and its explicit form the
+        # `{url}` content, while a `Transcript` keeps its envelope like every object-shaped native.
+        descriptor = PipeInputFormDescriptor.model_validate(AudioFormCases.DESCRIPTOR)
+        assert project_inputs_template(descriptor=descriptor, explicit=False) == AudioFormCases.COMPACT_TEMPLATE
+        assert project_inputs_template(descriptor=descriptor, explicit=True) == AudioFormCases.EXPLICIT_TEMPLATE
+        compact_json = render_inputs_template(descriptor=descriptor, explicit=False, output_format=InputsTemplateFormat.JSON)
+        assert compact_json == json.dumps(AudioFormCases.COMPACT_TEMPLATE, indent=2, ensure_ascii=False)
+        assert render_inputs_template(descriptor=descriptor, explicit=False, output_format=InputsTemplateFormat.TOML) == AudioFormCases.COMPACT_TOML

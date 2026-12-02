@@ -198,14 +198,17 @@ class ModelDeckWireBodies:
     """`GET /models` 200 bodies, among them one a runner of a later protocol minor may send."""
 
     # One entry per way a deck entry's `type` can read: a category this package knew before
-    # `judgment`, `judgment` itself, a category no protocol version this package knows defines,
-    # and no category at all. The unknown value stands for a later minor's category, so it is
-    # deliberately not a word any MTHDS settings family uses today.
+    # `judgment`, `judgment` itself, the two categories protocol `2.1.0` adds, a category no
+    # protocol version this package knows defines, and no category at all. The unknown value
+    # stands for a later minor's category, so it is deliberately not a word any MTHDS settings
+    # family uses today.
     MIXED_CATEGORIES: ClassVar[dict[str, Any]] = {
         "models": [
             {"name": "gpt-test", "type": "llm"},
             {"name": "judge-test", "type": "judgment"},
-            {"name": "speech-test", "type": "speech_to_text"},
+            {"name": "whisper-test", "type": "transcription"},
+            {"name": "voice-test", "type": "speech_gen"},
+            {"name": "video-test", "type": "video_gen"},
             {"name": "untyped-test"},
         ],
         "aliases": {"best": "gpt-test"},
@@ -957,6 +960,119 @@ class CompactSlotCases:
         gating=True,
         item_count=2,
         item=ObjectItem(concept_ref="probe.Gadget", required=True, fields=[TextField(name="label", required=True)]),
+    )
+
+
+class AudioFormCases:
+    """An input form holding the `audio` kind of MTHDS standard `10.0.0`, as a producer states it on the wire.
+
+    The shared fixture corpus in `tests/fixtures/protocol/` is captured from the reference engine,
+    which holds no `audio` slot until the runtime carries `native.Audio`, so the kind is stated here
+    by hand: a native `Audio` slot, an optional concept refining it, a variable list of them, an
+    `audio` node nested in a structure, and a `Transcript` slot, which is an `object` and never an
+    `audio` node. Each node carries only the slots the page defines for its kind.
+    """
+
+    TRANSCRIPT_SEGMENT_FIELDS: ClassVar[list[dict[str, Any]]] = [
+        {"kind": "text", "name": "text", "required": True},
+        {"kind": "text", "name": "speaker", "required": False},
+        {"kind": "number", "name": "start_seconds", "required": False, "integer": False, "minimum": 0},
+        {"kind": "number", "name": "end_seconds", "required": False, "integer": False, "minimum": 0},
+    ]
+
+    DESCRIPTOR: ClassVar[dict[str, Any]] = {
+        "fields": [
+            {"kind": "audio", "name": "recording", "concept_ref": "native.Audio", "required": True, "presence": "plain", "gating": True},
+            {
+                "kind": "audio",
+                "name": "interview",
+                "concept_ref": "meetings.Interview",
+                "refines": ["native.Audio"],
+                "description": "The recorded interview",
+                "required": False,
+                "presence": "optional",
+                "gating": False,
+            },
+            {
+                "kind": "list",
+                "name": "clips",
+                "concept_ref": "native.Audio",
+                "required": True,
+                "presence": "plain",
+                "gating": False,
+                "item": {"kind": "audio", "concept_ref": "native.Audio", "required": True},
+            },
+            {
+                "kind": "object",
+                "name": "episode",
+                "concept_ref": "podcast.Episode",
+                "required": True,
+                "presence": "plain",
+                "gating": True,
+                "fields": [
+                    {"kind": "text", "name": "title", "required": True},
+                    {"kind": "audio", "name": "soundtrack", "concept_ref": "native.Audio", "required": False},
+                ],
+            },
+            {
+                "kind": "object",
+                "name": "transcript",
+                "concept_ref": "native.Transcript",
+                "required": True,
+                "presence": "plain",
+                "gating": True,
+                "fields": [
+                    {"kind": "text", "name": "text", "required": True},
+                    {
+                        "kind": "list",
+                        "name": "segments",
+                        "concept_ref": "native.TranscriptSegment",
+                        "required": True,
+                        "item": {"kind": "object", "concept_ref": "native.TranscriptSegment", "required": True, "fields": TRANSCRIPT_SEGMENT_FIELDS},
+                    },
+                    {"kind": "text", "name": "language", "required": False},
+                    {"kind": "number", "name": "duration_seconds", "required": False, "integer": False, "minimum": 0},
+                ],
+            },
+        ]
+    }
+
+    # An audio slot is a file leaf like an image or a document: its compact form is the bare URL, a
+    # nested one keeps the `{url}` mapping it sits in, and the `Transcript` slot keeps its envelope,
+    # as every object-shaped native does.
+    URL_PLACEHOLDER: ClassVar[str] = "https://mock.invalid/url"
+    TRANSCRIPT_CONTENT: ClassVar[dict[str, Any]] = {
+        "text": "text_value",
+        "segments": [{"text": "text_value", "speaker": "speaker_value", "start_seconds": 0.0, "end_seconds": 0.0}],
+        "language": "language_value",
+        "duration_seconds": 0.0,
+    }
+    COMPACT_TEMPLATE: ClassVar[dict[str, Any]] = {
+        "recording": URL_PLACEHOLDER,
+        "interview": URL_PLACEHOLDER,
+        "clips": [URL_PLACEHOLDER],
+        "episode": {"title": "title_value", "soundtrack": {"url": URL_PLACEHOLDER}},
+        "transcript": {"concept": "native.Transcript", "content": TRANSCRIPT_CONTENT},
+    }
+    EXPLICIT_TEMPLATE: ClassVar[dict[str, Any]] = {
+        "recording": {"concept": "native.Audio", "content": {"url": URL_PLACEHOLDER}},
+        "interview": {"concept": "meetings.Interview", "content": {"url": URL_PLACEHOLDER}},
+        "clips": {"concept": "native.Audio", "content": [{"url": URL_PLACEHOLDER}]},
+        "episode": {"concept": "podcast.Episode", "content": {"title": "title_value", "soundtrack": {"url": URL_PLACEHOLDER}}},
+        "transcript": {"concept": "native.Transcript", "content": TRANSCRIPT_CONTENT},
+    }
+    COMPACT_TOML: ClassVar[str] = (
+        "# concept: native.Audio\n"
+        'recording = "https://mock.invalid/url"\n'
+        "# concept: meetings.Interview?\n"
+        'interview = "https://mock.invalid/url"\n'
+        "# concept: native.Audio[]\n"
+        'clips = ["https://mock.invalid/url"]\n'
+        "# concept: podcast.Episode\n"
+        'episode = {title = "title_value", soundtrack = {url = "https://mock.invalid/url"}}\n'
+        "# concept: native.Transcript\n"
+        'transcript = {concept = "native.Transcript", content = {text = "text_value", segments = [{text = "text_value", speaker = "speaker_value", '
+        'start_seconds = 0.0, end_seconds = 0.0}], language = "language_value", duration_seconds = 0.0}}\n'
     )
 
 
