@@ -141,9 +141,10 @@ class TestTheCorpus:
                 covered.update(node.kind for node in _walk_nodes(node=field))
         # Equality both ways: a kind the corpus misses is a gap, and a kind it holds that the
         # vocabulary no longer declares is a stale capture. A kind awaiting its capture is the one
-        # recorded exception, and a capture that holds it retires its record.
-        assert covered == set(FieldKind) - set(_KINDS_AWAITING_CAPTURE)
+        # recorded exception, and a capture that holds it retires its record, which is checked first
+        # so that a recapture holding such a kind fails with that instruction rather than a set diff.
         assert not covered & set(_KINDS_AWAITING_CAPTURE), "the capture now holds a kind still recorded as awaiting it: drop its record"
+        assert covered == set(FieldKind) - set(_KINDS_AWAITING_CAPTURE)
         for kind, item_id in _KINDS_AWAITING_CAPTURE.items():
             assert _LEDGER_ITEM_PATTERN.match(item_id), f"the kind '{kind}' must name the ledger item that lets it be captured"
 
