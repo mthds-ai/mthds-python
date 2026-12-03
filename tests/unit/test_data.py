@@ -1037,6 +1037,14 @@ class AudioFormCases:
         ]
     }
 
+    # A slot the page defines for another kind, stated on an `audio` node: an accept-list of formats,
+    # an accept-list of mime types and a number's integer flag. What the value is rides `concept_ref`.
+    FOREIGN_SLOTS: ClassVar[list[tuple[str, dict[str, Any]]]] = [
+        ("an enum's choices", {"choices": ["mp3", "wav"]}),
+        ("an accept-list of mime types", {"accept": ["audio/mpeg"]}),
+        ("a number's integer flag", {"integer": False}),
+    ]
+
     # An audio slot is a file leaf like an image or a document: its compact form is the bare URL, a
     # nested one keeps the `{url}` mapping it sits in, and the `Transcript` slot keeps its envelope,
     # as every object-shaped native does.

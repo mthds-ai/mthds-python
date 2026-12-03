@@ -118,12 +118,12 @@ class TestInputFormProtocolModels:
         assert transcript.concept_ref == "native.Transcript"
         assert [field.name for field in transcript.fields] == ["text", "segments", "language", "duration_seconds"]
 
-    def test_an_audio_node_carries_no_slot_of_another_kind(self) -> None:
+    @pytest.mark.parametrize("foreign_slot", [pytest.param(foreign_slot, id=topic) for topic, foreign_slot in AudioFormCases.FOREIGN_SLOTS])
+    def test_an_audio_node_carries_no_slot_of_another_kind(self, foreign_slot: dict[str, Any]) -> None:
         """`audio` carries no accept-list and no slot of another kind: what the value is rides `concept_ref`."""
-        for foreign_slot in ({"choices": ["mp3", "wav"]}, {"accept": ["audio/mpeg"]}, {"integer": False}):
-            node = {"kind": "audio", "name": "recording", "required": True, "presence": "plain", "gating": True, **foreign_slot}
-            with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-                PipeInputFormDescriptor.model_validate({"fields": [node]})
+        node = {"kind": "audio", "name": "recording", "required": True, "presence": "plain", "gating": True, **foreign_slot}
+        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+            PipeInputFormDescriptor.model_validate({"fields": [node]})
 
     def test_slot_facts_are_stated_on_top_level_fields(self) -> None:
         """Presence, required, gating and the structured multiplicity are read as stated facts."""
