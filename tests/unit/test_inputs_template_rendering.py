@@ -104,10 +104,12 @@ class TestInputsTemplateRendering:
         assert elements[1]["label"] != elements[0]["label"]
 
     def test_an_audio_slot_projects_as_a_file_leaf(self):
-        # The shared corpus holds no `audio` slot until the reference engine carries `native.Audio`,
-        # so the rule is pinned here: an `audio` node is a file leaf exactly as an `image` or a
-        # `document` is, its compact form the bare URL a shaper takes back and its explicit form the
-        # `{url}` content, while a `Transcript` keeps its envelope like every object-shaped native.
+        # The shared corpus captures a native `Audio` slot, single and in a list, beside a
+        # `Transcript`; this pins the positions it does not reach, an optional concept refining
+        # `Audio` and an `audio` node nested in a structure: an `audio` node is a file leaf exactly
+        # as an `image` or a `document` is, its compact form the bare URL a shaper takes back and its
+        # explicit form the `{url}` content, while a `Transcript` keeps its envelope like every
+        # object-shaped native.
         descriptor = PipeInputFormDescriptor.model_validate(AudioFormCases.DESCRIPTOR)
         assert project_inputs_template(descriptor=descriptor, explicit=False) == AudioFormCases.COMPACT_TEMPLATE
         assert project_inputs_template(descriptor=descriptor, explicit=True) == AudioFormCases.EXPLICIT_TEMPLATE

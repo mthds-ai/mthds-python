@@ -966,11 +966,11 @@ class CompactSlotCases:
 class AudioFormCases:
     """An input form holding the `audio` kind of MTHDS standard `10.0.0`, as a producer states it on the wire.
 
-    The shared fixture corpus in `tests/fixtures/protocol/` is captured from the reference engine,
-    which holds no `audio` slot until the runtime carries `native.Audio`, so the kind is stated here
-    by hand: a native `Audio` slot, an optional concept refining it, a variable list of them, an
-    `audio` node nested in a structure, and a `Transcript` slot, which is an `object` and never an
-    `audio` node. Each node carries only the slots the page defines for its kind.
+    The shared fixture corpus in `tests/fixtures/protocol/` captures a native `Audio` slot, single
+    and in a list, beside a `Transcript`. This form states the kind by hand at the positions the
+    capture does not reach as well: a native `Audio` slot, an optional concept refining it, a
+    variable list of them, an `audio` node nested in a structure, and a `Transcript` slot, which is
+    an `object` and never an `audio` node. Each node carries only the slots the page defines for its kind.
     """
 
     TRANSCRIPT_SEGMENT_FIELDS: ClassVar[list[dict[str, Any]]] = [

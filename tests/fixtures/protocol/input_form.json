@@ -1699,6 +1699,108 @@
       }
     ]
   },
+  "input_semantics_scaffold.scaffold_recording_natives": {
+    "fields": [
+      {
+        "kind": "audio",
+        "name": "recording_in",
+        "concept_ref": "native.Audio",
+        "description": "An audio recording",
+        "required": true,
+        "presence": "plain",
+        "gating": true
+      },
+      {
+        "kind": "list",
+        "name": "recordings_in",
+        "concept_ref": "native.Audio",
+        "description": "An audio recording",
+        "required": true,
+        "presence": "plain",
+        "gating": false,
+        "item": {
+          "kind": "audio",
+          "concept_ref": "native.Audio",
+          "description": "An audio recording",
+          "required": true
+        }
+      },
+      {
+        "kind": "object",
+        "name": "transcript_in",
+        "concept_ref": "native.Transcript",
+        "description": "The text of a recording, in segments",
+        "required": true,
+        "presence": "plain",
+        "gating": true,
+        "fields": [
+          {
+            "kind": "text",
+            "name": "text",
+            "description": "The whole transcript",
+            "required": true
+          },
+          {
+            "kind": "list",
+            "name": "segments",
+            "concept_ref": "native.TranscriptSegment",
+            "description": "The segments of the transcript, in the order spoken, keeping the spaces and punctuation around their words, so that their texts concatenated with nothing between them give text exactly",
+            "required": true,
+            "item": {
+              "kind": "object",
+              "concept_ref": "native.TranscriptSegment",
+              "description": "A stretch of a transcript",
+              "required": true,
+              "fields": [
+                {
+                  "kind": "text",
+                  "name": "text",
+                  "description": "The words of the segment",
+                  "required": true
+                },
+                {
+                  "kind": "text",
+                  "name": "speaker",
+                  "description": "Who speaks in the segment: a label such as Speaker 1, or a name, when the producer tells speakers apart",
+                  "required": false
+                },
+                {
+                  "kind": "number",
+                  "name": "start_seconds",
+                  "description": "When the segment starts, in seconds from the start of the recording, when the producer reports it",
+                  "required": false,
+                  "integer": false,
+                  "minimum": 0
+                },
+                {
+                  "kind": "number",
+                  "name": "end_seconds",
+                  "description": "When the segment ends, in seconds from the start of the recording, when the producer reports it",
+                  "required": false,
+                  "integer": false,
+                  "minimum": 0
+                }
+              ]
+            }
+          },
+          {
+            "kind": "text",
+            "name": "language",
+            "description": "The language spoken in the recording, as a BCP 47 language tag such as fr or en-US, when the producer reports or was given one",
+            "required": false
+          },
+          {
+            "kind": "number",
+            "name": "duration_seconds",
+            "description": "The length of the recording, in seconds, when the producer reports one",
+            "required": false,
+            "integer": false,
+            "minimum": 0
+          }
+        ]
+      }
+    ]
+  },
   "input_semantics_output.output_structured": {
     "fields": [
       {

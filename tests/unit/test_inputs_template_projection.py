@@ -14,9 +14,7 @@ Five jobs, four of which run today:
    corpus lands before either projection is written.
 2. **Kind coverage** — the kinds the corpus exercises must be the *whole* closed vocabulary. A kind
    added to the standard without a fixture is a corpus gap, and this says so by name rather than
-   passing silently. The one exception is a kind the reference engine cannot emit yet, which is
-   recorded by name with the item whose landing lets the corpus be recaptured with it, and which
-   must leave that record as soon as a capture holds it.
+   passing silently.
 3. **File-set completeness** — every pipe the manifest names, in both shapes and both formats,
    non-empty.
 4. **Divergence lapse** — the corpus deliberately differs from the reference engine's own
@@ -73,12 +71,6 @@ _README_DIVERGENCE_BULLET = re.compile(r"^- `([a-z0-9-]+)` — ", re.MULTILINE)
 
 # A workspace-ledger id, the form every entry must name its tracking gap in.
 _LEDGER_ITEM_PATTERN = re.compile(r"^L-\d{6}-[0-9a-f]{6}$")
-
-# The kinds the standard defines that the reference engine cannot emit yet, so the capture holds no
-# example of them, each with the ledger item whose landing lets the corpus be recaptured with one.
-# `audio` came with MTHDS standard 10.0.0, ahead of the runtime's `native.Audio`; until the corpus
-# holds an audio slot, `tests/unit/test_inputs_template_rendering.py` pins its projection by hand.
-_KINDS_AWAITING_CAPTURE: dict[FieldKind, str] = {FieldKind.AUDIO: "L-261202-66cfa1"}
 
 assert sorted(_SHAPES) == sorted(_EXPECTED_SHAPES), f"the manifest lost a shape: {_SHAPES}"
 assert sorted(_FORMATS) == sorted(_EXPECTED_FORMATS), f"the manifest lost a format: {_FORMATS}"
@@ -140,13 +132,8 @@ class TestTheCorpus:
             for field in descriptor.fields:
                 covered.update(node.kind for node in _walk_nodes(node=field))
         # Equality both ways: a kind the corpus misses is a gap, and a kind it holds that the
-        # vocabulary no longer declares is a stale capture. A kind awaiting its capture is the one
-        # recorded exception, and a capture that holds it retires its record, which is checked first
-        # so that a recapture holding such a kind fails with that instruction rather than a set diff.
-        assert not covered & set(_KINDS_AWAITING_CAPTURE), "the capture now holds a kind still recorded as awaiting it: drop its record"
-        assert covered == set(FieldKind) - set(_KINDS_AWAITING_CAPTURE)
-        for kind, item_id in _KINDS_AWAITING_CAPTURE.items():
-            assert _LEDGER_ITEM_PATTERN.match(item_id), f"the kind '{kind}' must name the ledger item that lets it be captured"
+        # vocabulary no longer declares is a stale capture.
+        assert covered == set(FieldKind)
 
     def test_it_holds_every_pipe_in_both_shapes_and_both_formats(self):
         expected = {_template_file_name(pipe_ref=pipe_ref, shape=shape, file_format=file_format) for pipe_ref, shape, file_format in _CASES}

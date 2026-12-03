@@ -1,0 +1,32 @@
+{
+  "recording_in": {
+    "concept": "native.Audio",
+    "content": {
+      "url": "https://mock.invalid/url"
+    }
+  },
+  "recordings_in": {
+    "concept": "native.Audio",
+    "content": [
+      {
+        "url": "https://mock.invalid/url"
+      }
+    ]
+  },
+  "transcript_in": {
+    "concept": "native.Transcript",
+    "content": {
+      "text": "text_value",
+      "segments": [
+        {
+          "text": "text_value",
+          "speaker": "speaker_value",
+          "start_seconds": 0.0,
+          "end_seconds": 0.0
+        }
+      ],
+      "language": "language_value",
+      "duration_seconds": 0.0
+    }
+  }
+}
