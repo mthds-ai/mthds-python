@@ -1953,8 +1953,8 @@ CORE_CODE_SPECS: Final[dict[str, CodeSpec]] = {
         raised_as=RaisedAs.PROBLEM,
         status=413,
         detail="The request reaches {size} bytes, past the runner's limit of {limit} bytes.",
-        actor_step=StepSpec(kind=StepKind.CHANGE_INPUT, detail="Make the request smaller than {limit} bytes, then send it again."),
-        other_step=StepSpec(kind=StepKind.CHANGE_INPUT, detail="Pass this to the caller, who must make the request smaller than {limit} bytes."),
+        actor_step=StepSpec(kind=StepKind.CHANGE_INPUT, detail="Make the request at most {limit} bytes, then send it again."),
+        other_step=StepSpec(kind=StepKind.CHANGE_INPUT, detail="Pass this to the caller, who must make the request at most {limit} bytes."),
         params=(
             ParamSpec(name="limit", param_type=ParamType.BYTES),
             ParamSpec(name="size", param_type=ParamType.BYTES),
@@ -2352,10 +2352,8 @@ CORE_CODE_SPECS: Final[dict[str, CodeSpec]] = {
         raised_as=RaisedAs.PROBLEM,
         status=422,
         detail="The input '{input}' reaches {size} {unit}, past the limit of {limit} {unit}.",
-        actor_step=StepSpec(kind=StepKind.CHANGE_INPUT, detail="Make the input '{input}' smaller than {limit} {unit}, then send the request again."),
-        other_step=StepSpec(
-            kind=StepKind.CHANGE_INPUT, detail="Pass this to the caller, who must make the input '{input}' smaller than {limit} {unit}."
-        ),
+        actor_step=StepSpec(kind=StepKind.CHANGE_INPUT, detail="Make the input '{input}' at most {limit} {unit}, then send the request again."),
+        other_step=StepSpec(kind=StepKind.CHANGE_INPUT, detail="Pass this to the caller, who must make the input '{input}' at most {limit} {unit}."),
         params=(
             ParamSpec(name="input", param_type=ParamType.IDENTIFIER),
             ParamSpec(name="limit", param_type=ParamType.INTEGER),
@@ -3522,7 +3520,7 @@ CORE_CODE_SPECS: Final[dict[str, CodeSpec]] = {
         actor_step=StepSpec(
             kind=StepKind.CHANGE_INPUT,
             detail=(
-                "Shorten the inputs that the prompt of pipe '{pipe}' is written from, so that it renders fewer than "
+                "Shorten the inputs that the prompt of pipe '{pipe}' is written from, so that it renders at most "
                 "{limit} characters, then send the request again."
             ),
         ),
