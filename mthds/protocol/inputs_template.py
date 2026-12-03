@@ -228,12 +228,14 @@ def native_code(*, node: InputFormItem) -> str | None:
 def keeps_envelope(*, node: InputFormItem) -> bool:
     """Whether this slot's compact form keeps the ceremonial envelope instead of unwrapping.
 
-    Two ways to earn it, and both mean the same thing — a bare value at this position is not
-    re-shapable, so unwrapping would pin a template that does not run. Either the native is one a
-    shaper cannot build top-down at all, or the descriptor states it as an object: a shaper's
-    bare-value arm dispatches a native on its scalar kind, so it rejects the object outright.
-    `native.Date` is the second case — it is a scalar a shaper knows, until the optional `time`
-    beside its required `date` makes the rendered form an object.
+    Two ways to earn it. Either the native is one a shaper cannot build top-down at all, or the
+    descriptor states it as an object, and every native stated as an object keeps its envelope, as
+    a rule of the reference projection the shared corpus pins. For most of them the envelope is the
+    only form that runs: a shaper's bare-value arm dispatches a native on its scalar kind, so it
+    rejects the object outright. `native.Date` is that case — it is a scalar a shaper knows, until
+    the optional `time` beside its required `date` makes the rendered form an object. A native that
+    is an object in its own right, such as `native.Transcript`, would shape bare as well; it keeps
+    the envelope because the rule is the kind's, not the shaper's verdict on one native.
 
     **A list is decided by its element, on both paths.** What a shaper is handed at a plural slot is
     one element at a time, so the question is the element's, never the list's. The membership test
