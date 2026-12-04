@@ -260,7 +260,14 @@ class TestMthdsAPIClientProtocol:
         mocker.patch.object(client, "_send", mocker.AsyncMock(return_value=_response(200, json=ModelDeckWireBodies.MIXED_CATEGORIES)))
 
         deck = asyncio.run(client.models())
-        assert [model.type for model in deck.models] == [ModelCategory.LLM, ModelCategory.JUDGMENT, "speech_to_text", None]
+        assert [model.type for model in deck.models] == [
+            ModelCategory.LLM,
+            ModelCategory.JUDGMENT,
+            ModelCategory.TRANSCRIPTION,
+            ModelCategory.SPEECH_GEN,
+            "video_gen",
+            None,
+        ]
 
     @pytest.mark.parametrize(
         ("category", "expected_query"),
@@ -270,6 +277,8 @@ class TestMthdsAPIClientProtocol:
             (ModelCategory.IMG_GEN, "type=img_gen"),
             (ModelCategory.SEARCH, "type=search"),
             (ModelCategory.JUDGMENT, "type=judgment"),
+            (ModelCategory.TRANSCRIPTION, "type=transcription"),
+            (ModelCategory.SPEECH_GEN, "type=speech_gen"),
         ],
     )
     def test_models_category_filter_rides_querystring(self, mocker: MockerFixture, category: ModelCategory, expected_query: str) -> None:

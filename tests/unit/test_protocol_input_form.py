@@ -18,6 +18,8 @@ import pytest
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from mthds.protocol.input_form import (
+    AudioField,
+    AudioItem,
     BooleanField,
     DateField,
     DocumentField,
@@ -39,7 +41,7 @@ from mthds.protocol.input_form import (
     UnknownItem,
 )
 from mthds.protocol.pipe_io_contracts import PresenceMarker
-from tests.unit.test_data import InputFormWireNodes
+from tests.unit.test_data import AudioFormCases, InputFormWireNodes
 
 
 class NarrowedValidateReport(BaseModel):
@@ -92,6 +94,36 @@ class TestInputFormProtocolModels:
         assert list(_FORM) == list(_RAW)
         assert _REPORT.model_dump(mode="json") == {"input_form": _RAW}
         assert json.loads(_REPORT.model_dump_json()) == {"input_form": _RAW}
+
+    def test_an_audio_descriptor_parses_and_round_trips(self) -> None:
+        """An `audio` node parses at every position a node can hold, and a `Transcript` is an `object`, never `audio`."""
+        descriptor = PipeInputFormDescriptor.model_validate(AudioFormCases.DESCRIPTOR)
+        assert descriptor.model_dump(mode="json") == AudioFormCases.DESCRIPTOR
+        assert json.loads(descriptor.model_dump_json()) == AudioFormCases.DESCRIPTOR
+
+        recording, interview, clips, episode, transcript = descriptor.fields
+        assert isinstance(recording, AudioField)
+        assert recording.kind == FieldKind.AUDIO
+        assert recording.concept_ref == "native.Audio"
+        assert isinstance(interview, AudioField)
+        assert interview.refines == ["native.Audio"]
+        assert interview.presence == PresenceMarker.OPTIONAL
+        assert isinstance(clips, ListField)
+        assert isinstance(clips.item, AudioItem)
+        assert not isinstance(clips.item, AudioField)
+        assert isinstance(episode, ObjectField)
+        assert isinstance(episode.fields[1], AudioField)
+        assert episode.fields[1].name == "soundtrack"
+        assert isinstance(transcript, ObjectField)
+        assert transcript.concept_ref == "native.Transcript"
+        assert [field.name for field in transcript.fields] == ["text", "segments", "language", "duration_seconds"]
+
+    @pytest.mark.parametrize("foreign_slot", [pytest.param(foreign_slot, id=topic) for topic, foreign_slot in AudioFormCases.FOREIGN_SLOTS])
+    def test_an_audio_node_carries_no_slot_of_another_kind(self, foreign_slot: dict[str, Any]) -> None:
+        """`audio` carries no accept-list and no slot of another kind: what the value is rides `concept_ref`."""
+        node = {"kind": "audio", "name": "recording", "required": True, "presence": "plain", "gating": True, **foreign_slot}
+        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+            PipeInputFormDescriptor.model_validate({"fields": [node]})
 
     def test_slot_facts_are_stated_on_top_level_fields(self) -> None:
         """Presence, required, gating and the structured multiplicity are read as stated facts."""

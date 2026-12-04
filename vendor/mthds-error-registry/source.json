@@ -1,11 +1,11 @@
 {
   "source_repository": "mthds-ai/mthds",
   "source_directory": "docs/spec/openapi",
-  "source_ref": "v9.2.0",
-  "source_commit": "f66e79033bd6cd0adbf81dece8b36117c5a9f31c",
-  "registry_version": "9.2.0",
+  "source_ref": "feature/Audio-in-the-standard",
+  "source_commit": "426ccf42b454fb60c25968ee7d19adc801aa5d64",
+  "registry_version": "10.0.0",
   "files": {
-    "mthds-error-registry.json": "55c0a24dbdca287a563a2a25ce295269e71a1b62087f03b89c753249b54a70d4",
+    "mthds-error-registry.json": "512b69b3988a01f93a074888bd0f51876e93122d5f3ffaab75dff10ec56792d8",
     "mthds-error-registry.schema.json": "2923af37db081788fdfaf43d8d0e24a39e68be3ebd43f75ef64a04f87480e723"
   }
 }

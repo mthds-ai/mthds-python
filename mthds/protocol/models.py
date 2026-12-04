@@ -87,8 +87,10 @@ class ModelCategory(StrEnum):
     serves, and so the pipes that can name it: `llm` (`LLMSetting`, named by
     `PipeLLM` and `PipeStructure`), `extract` (`ExtractSetting`, `PipeExtract`),
     `img_gen` (`ImgGenSetting`, `PipeImgGen`), `search` (`SearchSetting`,
-    `PipeSearch`) and `judgment` (`JudgmentSetting`, `PipeJudge`). A settings
-    family the standard adds brings a category in the next protocol minor.
+    `PipeSearch`), `judgment` (`JudgmentSetting`, `PipeJudge`), and, since
+    protocol `2.1.0`, `transcription` (`TranscriptionSetting`, `PipeTranscribe`)
+    and `speech_gen` (`SpeechGenSetting`, `PipeSpeechGen`). A settings family the
+    standard adds brings a category in the next protocol minor.
     """
 
     LLM = "llm"
@@ -96,6 +98,8 @@ class ModelCategory(StrEnum):
     IMG_GEN = "img_gen"
     SEARCH = "search"
     JUDGMENT = "judgment"
+    TRANSCRIPTION = "transcription"
+    SPEECH_GEN = "speech_gen"
 
 
 class ModelInfo(BaseModel):
