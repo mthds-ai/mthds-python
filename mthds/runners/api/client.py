@@ -623,8 +623,10 @@ class MthdsAPIClient(MTHDSProtocol[DictPipeOutputAbstract]):
 
         Args:
             category: Optional filter (`llm`, `extract`, `img_gen`, `search`,
-                `judgment`). A runner of an earlier protocol version answers a
-                category it does not define with a `422`.
+                `judgment`, `transcription`, `speech_gen`). A runner of an
+                earlier protocol version answers a category it does not define
+                with a `422`: `transcription` and `speech_gen` came with
+                protocol `2.1.0`.
 
         Returns:
             ModelDeck with the models this runner can route to (base fields

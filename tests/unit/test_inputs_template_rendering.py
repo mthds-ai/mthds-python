@@ -19,34 +19,34 @@ from mthds.protocol.inputs_template import (
     project_inputs_template,
     render_inputs_template,
 )
-from tests.unit.test_data import CompactSlotCases, SlotSignatureCases
+from tests.unit.test_data import AudioFormCases, CompactSlotCases, SlotSignatureCases
 
 EMPTY_DESCRIPTOR = PipeInputFormDescriptor(fields=[])
 
 
 class TestInputsTemplateRendering:
     @pytest.mark.parametrize("explicit", [False, True])
-    def test_a_pipe_declaring_no_inputs_projects_to_an_empty_template(self, explicit: bool):
+    def test_a_pipe_declaring_no_inputs_projects_to_an_empty_template(self, explicit: bool) -> None:
         # An empty input form is a valid form, and the projection says so rather than refusing: the
         # reference engine's own renderer is the one that raises on a pipe with no inputs.
         assert project_inputs_template(descriptor=EMPTY_DESCRIPTOR, explicit=explicit) == {}
         assert render_inputs_template(descriptor=EMPTY_DESCRIPTOR, explicit=explicit, output_format=InputsTemplateFormat.JSON) == "{}"
         assert render_inputs_template(descriptor=EMPTY_DESCRIPTOR, explicit=explicit, output_format=InputsTemplateFormat.TOML) == ""
 
-    def test_the_format_is_accepted_in_its_wire_spelling(self):
+    def test_the_format_is_accepted_in_its_wire_spelling(self) -> None:
         # It arrives as a plain string from a CLI flag or a request field — the parity suite passes
         # one — and a `str` naming a format must render the document its member renders.
         rendered_from_wire = render_inputs_template(descriptor=EMPTY_DESCRIPTOR, explicit=False, output_format="json")  # type: ignore[arg-type]
         assert rendered_from_wire == render_inputs_template(descriptor=EMPTY_DESCRIPTOR, explicit=False, output_format=InputsTemplateFormat.JSON)
 
-    def test_an_unknown_format_is_refused_rather_than_rendered_empty(self):
+    def test_an_unknown_format_is_refused_rather_than_rendered_empty(self) -> None:
         # The alternative is a match that falls through every arm and hands back `None`, which reads
         # downstream as a template with no content rather than as a caller error.
         with pytest.raises(ValueError, match="yaml"):
             render_inputs_template(descriptor=EMPTY_DESCRIPTOR, explicit=False, output_format="yaml")  # type: ignore[arg-type]
 
     @pytest.mark.parametrize(("topic", "field", "expected"), SlotSignatureCases.SIGNATURES)
-    def test_a_slot_signature_is_rebuilt_from_the_descriptor_alone(self, topic: str, field: InputFormField, expected: str):
+    def test_a_slot_signature_is_rebuilt_from_the_descriptor_alone(self, topic: str, field: InputFormField, expected: str) -> None:
         # The `# concept: …` comment a compact TOML template carries is io-ref notation, and a client
         # projection has only the descriptor to rebuild it from: the concept reference, the `list`
         # node's own count, and the authored presence marker.
@@ -56,7 +56,7 @@ class TestInputsTemplateRendering:
         assert PipeInputFormDescriptor(fields=[field]).fields == [field], topic
 
     @pytest.mark.parametrize(("topic", "field", "expected"), CompactSlotCases.ENVELOPE_RETENTION)
-    def test_a_plural_slot_keeps_its_envelope_on_the_same_terms_as_the_single_one(self, topic: str, field: InputFormField, expected: bool):
+    def test_a_plural_slot_keeps_its_envelope_on_the_same_terms_as_the_single_one(self, topic: str, field: InputFormField, expected: bool) -> None:
         # What a shaper is handed at a plural slot is one element at a time, so the envelope question
         # is the element's. The corpus captures no plural native slot at all, which is why the rule is
         # stated here: without it `native.Date[]` unwraps to a bare array of the very objects a single
@@ -66,7 +66,7 @@ class TestInputsTemplateRendering:
         assert (ENVELOPE_CONTENT_KEY in compact[field.name]) is expected, topic
 
     @pytest.mark.parametrize(("topic", "field", "keeps", "compact"), CompactSlotCases.VERDICT_NATIVES)
-    def test_a_verdict_native_keeps_its_envelope_unless_it_is_a_yes_or_no(self, topic: str, field: InputFormField, keeps: bool, compact: Any):
+    def test_a_verdict_native_keeps_its_envelope_unless_it_is_a_yes_or_no(self, topic: str, field: InputFormField, keeps: bool, compact: Any) -> None:
         # The standard's 3.0.0 natives reach the projection through the descriptor's own kinds, with
         # no table naming them: `Choice` and `Rating` as `object`s, `YesNo` still as a `boolean`. The
         # shared corpus captures them in `scaffold_verdict_natives`; each rule is also held here, so a
@@ -82,7 +82,7 @@ class TestInputsTemplateRendering:
         assert rendered == json.dumps({field.name: compact}, indent=2, ensure_ascii=False), topic
 
     @pytest.mark.parametrize(("topic", "field", "compact"), CompactSlotCases.JSON_SLOTS)
-    def test_a_json_slot_compacts_to_the_object_it_carries(self, topic: str, field: InputFormField, compact: Any):
+    def test_a_json_slot_compacts_to_the_object_it_carries(self, topic: str, field: InputFormField, compact: Any) -> None:
         # A shaper reads a bare object at a `JSON` position literally, so the compact form is the
         # `json_obj` value itself. The corpus captures the single slot and a refining concept; the
         # plural slot it holds no example of is stated here.
@@ -91,7 +91,7 @@ class TestInputsTemplateRendering:
         assert project_inputs_template(descriptor=PipeInputFormDescriptor(fields=[field]), explicit=False)[field.name] == compact, topic
 
     @pytest.mark.parametrize("explicit", [False, True])
-    def test_each_element_of_a_fixed_count_slot_is_its_own_value(self, explicit: bool):
+    def test_each_element_of_a_fixed_count_slot_is_its_own_value(self, explicit: bool) -> None:
         # A `Concept[N]` slot renders N elements that are identical in content, and a template is a
         # thing somebody fills IN: were they one repeated object, typing into the first entry of the
         # returned mapping would type into every other one.
@@ -102,3 +102,17 @@ class TestInputsTemplateRendering:
         assert elements[0] is not elements[1]
         elements[0]["label"] = "filled in by the caller"
         assert elements[1]["label"] != elements[0]["label"]
+
+    def test_an_audio_slot_projects_as_a_file_leaf(self) -> None:
+        # The shared corpus captures a native `Audio` slot, single and in a list, beside a
+        # `Transcript`; this pins the positions it does not reach, an optional concept refining
+        # `Audio` and an `audio` node nested in a structure: an `audio` node is a file leaf exactly
+        # as an `image` or a `document` is, its compact form the bare URL a shaper takes back and its
+        # explicit form the `{url}` content, while a `Transcript` keeps its envelope like every
+        # object-shaped native.
+        descriptor = PipeInputFormDescriptor.model_validate(AudioFormCases.DESCRIPTOR)
+        assert project_inputs_template(descriptor=descriptor, explicit=False) == AudioFormCases.COMPACT_TEMPLATE
+        assert project_inputs_template(descriptor=descriptor, explicit=True) == AudioFormCases.EXPLICIT_TEMPLATE
+        compact_json = render_inputs_template(descriptor=descriptor, explicit=False, output_format=InputsTemplateFormat.JSON)
+        assert compact_json == json.dumps(AudioFormCases.COMPACT_TEMPLATE, indent=2, ensure_ascii=False)
+        assert render_inputs_template(descriptor=descriptor, explicit=False, output_format=InputsTemplateFormat.TOML) == AudioFormCases.COMPACT_TOML

@@ -1,10 +1,10 @@
-"""Wire models for the input-form descriptor — mirrors `docs/spec/input-form-descriptor.md` (the standard's normative page, MTHDS standard `9.2.0`).
+"""Wire models for the input-form descriptor — mirrors `docs/spec/input-form-descriptor.md` (the standard's normative page, MTHDS standard `10.0.0`).
 
     input_form : InputForm = dict[pipe_ref, PipeInputFormDescriptor]
         PipeInputFormDescriptor.fields : list[InputFormField], in authored input order
             InputFormField = TextField | ProseField | DateField | NumberField | BooleanField
-                           | EnumField | DocumentField | ImageField | ObjectField | ListField
-                           | UnknownField                          (discriminated on `kind`)
+                           | EnumField | DocumentField | ImageField | AudioField | ObjectField
+                           | ListField | UnknownField                          (discriminated on `kind`)
                 ObjectField.fields : list[InputFormField]          (recursion through a structure)
                 ListField.item     : InputFormItem                 (recursion through an element)
             InputFormItem  = TextItem | ProseItem | … | UnknownItem
@@ -117,6 +117,7 @@ class FieldKind(StrEnum):
     ENUM = "enum"
     DOCUMENT = "document"
     IMAGE = "image"
+    AUDIO = "audio"
     OBJECT = "object"
     LIST = "list"
     UNKNOWN = "unknown"
@@ -441,6 +442,18 @@ class ImageItem(InputFormItemBase):
     kind: Literal[FieldKind.IMAGE] = FieldKind.IMAGE
 
 
+class AudioItem(InputFormItemBase):
+    """`audio` — an audio recording supplied as a file or a URL, which a renderer may play.
+
+    `native.Audio`, or a concept refining it, since MTHDS standard `10.0.0`. Like `document` and
+    `image`, it carries no accept-list and no upload affordance. A `Transcript` or a
+    `TranscriptSegment` is not an `audio` node: both are `object` nodes whose fields come from the
+    pinned definitions.
+    """
+
+    kind: Literal[FieldKind.AUDIO] = FieldKind.AUDIO
+
+
 def _check_pipe_slot_facts_absent(*, node: InputFormItemBase, position: str) -> None:
     """Enforce the placement rule: `presence` and `gating` are pipe-slot facts, stated on top-level fields only.
 
@@ -573,7 +586,18 @@ class UnknownItem(InputFormItemBase):
 
 
 InputFormItem: TypeAlias = Annotated[
-    TextItem | ProseItem | DateItem | NumberItem | BooleanItem | EnumItem | DocumentItem | ImageItem | ObjectItem | ListItem | UnknownItem,
+    TextItem
+    | ProseItem
+    | DateItem
+    | NumberItem
+    | BooleanItem
+    | EnumItem
+    | DocumentItem
+    | ImageItem
+    | AudioItem
+    | ObjectItem
+    | ListItem
+    | UnknownItem,
     Field(discriminator="kind"),
 ]
 """One field descriptor without an authored identifier — the shape a `list`'s `item` carries.
@@ -640,6 +664,10 @@ class ImageField(InputFormNamedNode, ImageItem):
     """`image` at a named position."""
 
 
+class AudioField(InputFormNamedNode, AudioItem):
+    """`audio` at a named position."""
+
+
 class ObjectField(InputFormNamedNode, ObjectItem):
     """`object` at a named position, recursing through `fields` — themselves named."""
 
@@ -653,7 +681,18 @@ class UnknownField(InputFormNamedNode, UnknownItem):
 
 
 InputFormField: TypeAlias = Annotated[
-    TextField | ProseField | DateField | NumberField | BooleanField | EnumField | DocumentField | ImageField | ObjectField | ListField | UnknownField,
+    TextField
+    | ProseField
+    | DateField
+    | NumberField
+    | BooleanField
+    | EnumField
+    | DocumentField
+    | ImageField
+    | AudioField
+    | ObjectField
+    | ListField
+    | UnknownField,
     Field(discriminator="kind"),
 ]
 """One named field descriptor: a recursive node, discriminated on `kind` — one per-kind model per kind of the closed union.

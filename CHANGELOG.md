@@ -1,5 +1,20 @@
 # Changelog
 
+## [v0.30.0] - 2026-12-04
+
+### Added
+
+- **The `audio` field kind (Breaking)**: the input-form and output-form descriptors carry MTHDS `10.0.0`'s `audio` kind, which a consumer matching `FieldKind` exhaustively must add an arm for, `FieldKind.AUDIO`, as `AudioField` at a named position and `AudioItem` as a `list`'s `item`, for a `native.Audio` or a concept refining it, with no slot beyond the common ones. A `native.Transcript` or `native.TranscriptSegment` reaches the descriptors as an `object` node. The inputs-template projection renders an `audio` slot as the file leaf an `image` or a `document` slot is: the bare URL in the compact shape, `{"url": …}` in the explicit one.
+- **The `transcription` and `speech_gen` model categories**: `ModelCategory` gains `TRANSCRIPTION` and `SPEECH_GEN`, the categories of protocol `2.1.0` serving `TranscriptionSetting` and `SpeechGenSetting`, so a deck entry of either reads as its member and `models(category=…)` sends either as the `?type=` filter.
+- **The audio error codes of the `10.0.0` registry**: `model.speaker_missing` (`ModelSpeakerMissingParams`: `model` and the position of the first `segment` left without a speaker) and `pipe.prompt_too_long` (`PipePromptTooLongParams`: `pipe`, `part` as a `PipePromptTooLongPart`, `limit` and `size` in characters).
+- **Dev tooling: `make local-test`**: runs only the tests CI never runs because they need macOS while CI runs on Linux, today the method-tree lister's letter-case test; they skip with their own reason on Linux. Nothing shipped changes.
+
+### Changed
+
+- **Standard version `10.0.0`, protocol `2.1.0` and core error registry `10.0.0` (Breaking)**: `MTHDS_STANDARD_VERSION` moved from `9.2.0` to `10.0.0`, so a manifest's `mthds_version` of `>=10.0.0`, as the standard's own example now reads, passes while an exact `9.2.0`, a `~9.2.0`, a `^9.0.0` or a `9.*` no longer does, and the native set it selects is the one pinned at `10.0.0`, which adds `native.Audio`, `native.Transcript` and `native.TranscriptSegment`; `PROTOCOL_VERSION` moved from `2.0.1` to `2.1.0`, for the two model categories; and `CORE_ERROR_REGISTRY_VERSION` moved from `9.2.0` to `10.0.0`, with the registry vendored from the standard's `v10.0.0` tag and `mthds.protocol.problem.registry` generated from it.
+- **`input.too_large` states its `unit` (Breaking)**: `InputTooLargeParams` gains the required `unit` (`InputTooLargeUnit`: `bytes`, `cells` or `seconds`), what `size` and `limit` count, and the code's sentences name it, so a client tells a file too heavy from a recording too long.
+- **`pipe.prompt_empty` reports an empty speech text**: `PipePromptEmptyPart` gains `speech_text`, which a `PipeSpeechGen` whose `text` renders empty reports.
+
 ## [v0.29.0] - 2026-11-28
 
 ### Added

@@ -5278,6 +5278,406 @@
       }
     }
   },
+  "input_semantics_scaffold.scaffold_recording_natives": {
+    "inputs": {
+      "recording_in": {
+        "concept_ref": "native.Audio",
+        "presence": "plain",
+        "multiplicity": "single",
+        "item_count": null,
+        "json_schema": {
+          "description": "An audio recording",
+          "properties": {
+            "url": {
+              "description": "The audio file URL: a storage URI, an HTTP(S) URL, or a base64 data URL",
+              "title": "Url",
+              "type": "string"
+            },
+            "public_url": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The public HTTPS URL of the audio file",
+              "title": "Public Url"
+            },
+            "mime_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The MIME type of the audio file",
+              "title": "Mime Type"
+            },
+            "filename": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The original filename of the audio file",
+              "title": "Filename"
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The title of the recording",
+              "title": "Title"
+            },
+            "duration_seconds": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The length of the recording, in seconds",
+              "title": "Duration Seconds"
+            },
+            "source_text": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The text that was spoken to generate the audio, present only on generated speech",
+              "title": "Source Text"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "title": "native.Audio",
+          "type": "object"
+        }
+      },
+      "recordings_in": {
+        "concept_ref": "native.Audio",
+        "presence": "plain",
+        "multiplicity": "variable",
+        "item_count": null,
+        "json_schema": {
+          "type": "array",
+          "items": {
+            "description": "An audio recording",
+            "properties": {
+              "url": {
+                "description": "The audio file URL: a storage URI, an HTTP(S) URL, or a base64 data URL",
+                "title": "Url",
+                "type": "string"
+              },
+              "public_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The public HTTPS URL of the audio file",
+                "title": "Public Url"
+              },
+              "mime_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The MIME type of the audio file",
+                "title": "Mime Type"
+              },
+              "filename": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The original filename of the audio file",
+                "title": "Filename"
+              },
+              "title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The title of the recording",
+                "title": "Title"
+              },
+              "duration_seconds": {
+                "anyOf": [
+                  {
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The length of the recording, in seconds",
+                "title": "Duration Seconds"
+              },
+              "source_text": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The text that was spoken to generate the audio, present only on generated speech",
+                "title": "Source Text"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "title": "native.Audio",
+            "type": "object"
+          }
+        }
+      },
+      "transcript_in": {
+        "concept_ref": "native.Transcript",
+        "presence": "plain",
+        "multiplicity": "single",
+        "item_count": null,
+        "json_schema": {
+          "$defs": {
+            "TranscriptSegmentContent": {
+              "description": "A stretch of a transcript",
+              "properties": {
+                "text": {
+                  "description": "The words of the segment",
+                  "title": "Text",
+                  "type": "string"
+                },
+                "speaker": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Who speaks in the segment: a label such as Speaker 1, or a name, when the producer tells speakers apart",
+                  "title": "Speaker"
+                },
+                "start_seconds": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "When the segment starts, in seconds from the start of the recording, when the producer reports it",
+                  "title": "Start Seconds"
+                },
+                "end_seconds": {
+                  "anyOf": [
+                    {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "When the segment ends, in seconds from the start of the recording, when the producer reports it",
+                  "title": "End Seconds"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "title": "TranscriptSegmentContent",
+              "type": "object"
+            }
+          },
+          "description": "The text of a recording, in segments",
+          "properties": {
+            "text": {
+              "description": "The whole transcript",
+              "title": "Text",
+              "type": "string"
+            },
+            "segments": {
+              "description": "The segments of the transcript, in the order spoken, keeping the spaces and punctuation around their words, so that their texts concatenated with nothing between them give text exactly",
+              "items": {
+                "$ref": "#/$defs/TranscriptSegmentContent"
+              },
+              "title": "Segments",
+              "type": "array"
+            },
+            "language": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The language spoken in the recording, as a BCP 47 language tag such as fr or en-US, when the producer reports or was given one",
+              "title": "Language"
+            },
+            "duration_seconds": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The length of the recording, in seconds, when the producer reports one",
+              "title": "Duration Seconds"
+            }
+          },
+          "required": [
+            "text",
+            "segments"
+          ],
+          "title": "native.Transcript",
+          "type": "object"
+        }
+      }
+    },
+    "output": {
+      "concept_ref": "native.Text",
+      "multiplicity": "single",
+      "item_count": null,
+      "optional": false,
+      "json_schema": {
+        "description": "A text",
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The text",
+            "title": "Text"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The URL of the stored text: a storage URI, an HTTP(S) URL, or a base64 data URL",
+            "title": "Url"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The length of the stored text, in bytes as stored",
+            "title": "Size"
+          },
+          "mime_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The MIME type of the stored text: text/plain or text/markdown",
+            "title": "Mime Type"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The first few hundred characters of the stored text, always its true start",
+            "title": "Preview"
+          }
+        },
+        "title": "native.Text",
+        "type": "object"
+      }
+    }
+  },
   "input_semantics_output.output_structured": {
     "inputs": {
       "note": {
