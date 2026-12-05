@@ -3,9 +3,9 @@
     catalog string  ──parse_method_files──▶  list[MethodFile]  (ordered, named)
     list[MethodFile] ──serialize_method_files──▶  catalog string
 
-The catalog string is the JSON `[{ name, content }]` array form (the webapp-editor format)
-that the hosted platform persists for a stored method's `.mthds` source and its custom
-PipeFunc `python`. One canonical type plus one (de)serializer, so every Python consumer —
+The catalog string is the JSON `[{ name, content }]` array form, the format the Pipelex
+Studio's method editor writes, that the hosted platform persists for a stored method's
+`.mthds` source and its custom PipeFunc `python`. One canonical type plus one (de)serializer, so every Python consumer —
 `pipelex-sdk`, an MCP server, a client that fetches a stored method and wants its bundle
 back — agrees on the shape instead of each re-porting the platform's decoder and drifting.
 The TypeScript twin exists for the same reason on its side; the two are held to the same
