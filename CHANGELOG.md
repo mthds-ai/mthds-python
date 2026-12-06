@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.30.1] - 2026-12-06
+
+### Fixed
+
+- **Gitignore matching of `**/` patterns**: `mthds.method_tree` remembers the intermediate results of matching a `.gitignore` or `[package] exclude` pattern holding `**/`, so matching one takes less work; every pattern matches exactly as before, as git matches it.
+
 ## [v0.30.0] - 2026-12-04
 
 ### Added
