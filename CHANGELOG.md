@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **Gitignore matching on patterns with many `**/` segments**: `mthds.method_tree` matches a `.gitignore` or `[package] exclude` pattern repeating `**/`, such as `**/**/**/build`, against a deep path in a number of steps bounded by the pattern's and the path's lengths, where each added segment could double the time, and a pattern with thousands of stars no longer raises `RecursionError`. Every pattern matches exactly as before, as git matches it.
+- **Gitignore matching of `**/` patterns**: `mthds.method_tree` remembers the intermediate results of matching a `.gitignore` or `[package] exclude` pattern holding `**/`, so matching one takes less work; every pattern matches exactly as before, as git matches it.
 
 ## [v0.30.0] - 2026-12-04
 

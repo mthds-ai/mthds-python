@@ -323,12 +323,8 @@ def wildmatch(pattern: bytes, text: bytes, *, pathname: bool) -> bool:
     With `pathname`, `*`, `?` and a bracket expression never match a `/`, and `**` matches across
     directories where a slash or an end of pattern bounds it.
 
-    Git's matcher answers the same pair of pattern and text indices again each time a run of `*`
-    and `**/` retries it, which can take a number of steps growing exponentially with the number
-    of stars, and it recurses once per star. This one gives the same answers, but it answers each
-    pair once, remembering the result, and keeps the pairs still waiting on a list rather than on
-    the call stack. So a match takes at most one evaluation per pair, a number bounded by the
-    product of the pattern's and the text's lengths, and no pattern is too long to match.
+    The steps of `dowild` are driven from a list rather than the call stack, and the result for each
+    pair of pattern and text positions is remembered, so it is worked out once per match.
     """
     known: dict[tuple[int, int], int] = {}
     pending: list[tuple[tuple[int, int], _Steps]] = [((0, 0), _dowild(pattern, 0, text, 0, pathname=pathname))]

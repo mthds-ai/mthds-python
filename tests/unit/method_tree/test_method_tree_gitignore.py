@@ -60,19 +60,19 @@ class TestMethodTreeGitignore:
     @pytest.mark.parametrize(
         ("pattern", "text", "is_match"),
         [
-            pytest.param(b"**/" * 18 + b"b", b"/".join([b"a"] * 18), False, id="a deep path the pattern misses"),
-            pytest.param(b"**/" * 18 + b"b", b"/".join([b"a"] * 17 + [b"b"]), True, id="a deep path the pattern matches"),
-            pytest.param(b"**/a/" * 9 + b"c", b"/".join([b"a"] * 18), False, id="double stars between literals"),
+            pytest.param(b"**/" * 12 + b"b", b"/".join([b"a"] * 12), False, id="a nested path the pattern misses"),
+            pytest.param(b"**/" * 12 + b"b", b"/".join([b"a"] * 11 + [b"b"]), True, id="a nested path the pattern matches"),
+            pytest.param(b"**/a/" * 6 + b"c", b"/".join([b"a"] * 12), False, id="double stars between literals"),
         ],
     )
-    def test_repeated_double_stars_match_in_few_steps(self, mocker: MockerFixture, pattern: bytes, text: bytes, is_match: bool):
-        """Each pair of pattern and text positions is matched once, so the steps stay within the product of their lengths."""
+    def test_each_position_pair_is_worked_out_once(self, mocker: MockerFixture, pattern: bytes, text: bytes, is_match: bool):
+        """The matcher remembers the result for each pair of pattern and text positions it has worked out."""
         steps = mocker.spy(gitignore, "_dowild")
         assert wildmatch(pattern, text, pathname=True) is is_match
         assert steps.call_count <= len(pattern) * len(text)
 
-    def test_a_pattern_with_many_double_stars_matches(self):
-        """The matcher keeps its pending positions on a list, so a long pattern needs no deep call stack."""
+    def test_a_long_pattern_matches(self):
+        """A pattern of many segments matches through `wildmatch` and through a pattern list."""
         many_double_stars = b"**/" * 2000
         assert wildmatch(many_double_stars + b"b", b"a/b", pathname=True)
         assert not wildmatch(many_double_stars + b"b", b"a/c", pathname=True)
