@@ -1,6 +1,8 @@
 import pytest
+from pytest_mock import MockerFixture
 
-from mthds.method_tree.gitignore import PatternList
+from mthds.method_tree import gitignore
+from mthds.method_tree.gitignore import PatternList, wildmatch
 
 
 class TestMethodTreeGitignore:
@@ -24,6 +26,11 @@ class TestMethodTreeGitignore:
             pytest.param(b"#notes.txt\n", "#notes.txt", False, False, id="a line starting with a hash is a comment"),
             pytest.param(b"\\#notes.txt\n", "#notes.txt", False, True, id="an escaped hash starts a pattern"),
             pytest.param("cafe\u0301.txt\n".encode(), "caf\u00e9.txt", False, True, id="a decomposed pattern is normalized to NFC"),
+            pytest.param(b"**/**/**/c\n", "c", False, True, id="repeated double stars may all match no directory"),
+            pytest.param(b"**/**/**/c\n", "a/b/c", False, True, id="repeated double stars cross directories"),
+            pytest.param(b"a/**/**/c\n", "a/c", False, True, id="repeated double stars after a prefix may match no directory"),
+            pytest.param(b"a/**/x/**/c\n", "a/y/c", False, False, id="a literal between double stars must still be matched"),
+            pytest.param(b"a/**/x/**/c\n", "a/y/x/z/c", False, True, id="a literal between double stars is found at any depth"),
         ],
     )
     def test_pattern_matches_as_git_does(self, gitignore: bytes, tree_path: str, is_dir: bool, is_excluded: bool):
@@ -49,3 +56,25 @@ class TestMethodTreeGitignore:
     def test_bytes_that_are_not_utf8_are_refused(self):
         with pytest.raises(UnicodeDecodeError):
             PatternList.make_from_bytes(b"caf\xe9.txt\n", base="")
+
+    @pytest.mark.parametrize(
+        ("pattern", "text", "is_match"),
+        [
+            pytest.param(b"**/" * 12 + b"b", b"/".join([b"a"] * 12), False, id="a nested path the pattern misses"),
+            pytest.param(b"**/" * 12 + b"b", b"/".join([b"a"] * 11 + [b"b"]), True, id="a nested path the pattern matches"),
+            pytest.param(b"**/a/" * 6 + b"c", b"/".join([b"a"] * 12), False, id="double stars between literals"),
+        ],
+    )
+    def test_each_position_pair_is_worked_out_once(self, mocker: MockerFixture, pattern: bytes, text: bytes, is_match: bool):
+        """The matcher remembers the result for each pair of pattern and text positions it has worked out."""
+        steps = mocker.spy(gitignore, "_dowild")
+        assert wildmatch(pattern, text, pathname=True) is is_match
+        assert steps.call_count <= len(pattern) * len(text)
+
+    def test_a_long_pattern_matches(self):
+        """A pattern of many segments matches through `wildmatch` and through a pattern list."""
+        many_double_stars = b"**/" * 2000
+        assert wildmatch(many_double_stars + b"b", b"a/b", pathname=True)
+        assert not wildmatch(many_double_stars + b"b", b"a/c", pathname=True)
+        pattern_list = PatternList.make_from_bytes(many_double_stars + b"b\n", base="")
+        assert pattern_list.last_match("a/b", is_dir=False) is not None

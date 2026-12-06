@@ -22,7 +22,8 @@ paths, as the standard asks.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple
+from collections.abc import Generator
+from typing import TYPE_CHECKING, NamedTuple, TypeAlias
 
 from mthds.method_tree.tree_path import nfc
 
@@ -217,8 +218,18 @@ def _match_bracket(pattern: bytes, p_index: int, t_ch: int, *, pathname: bool) -
     return p_index, _WM_MATCH
 
 
-def _dowild(pattern: bytes, p_index: int, text: bytes, t_index: int, *, pathname: bool) -> int:
-    """Git's `dowild`: match `pattern[p_index:]` against `text[t_index:]`, with `WM_PATHNAME` when `pathname`."""
+# A step of the matcher asks for the result of matching the pattern from one index against the text
+# from another, and is sent that result back.
+_Steps: TypeAlias = Generator[tuple[int, int], int, int]
+_StarSteps: TypeAlias = Generator[tuple[int, int], int, "int | tuple[int, int]"]
+
+
+def _dowild(pattern: bytes, p_index: int, text: bytes, t_index: int, *, pathname: bool) -> _Steps:
+    """Git's `dowild`: match `pattern[p_index:]` against `text[t_index:]`, with `WM_PATHNAME` when `pathname`.
+
+    Where git's `dowild` calls itself, this one yields the pair of indices it wants matched and is
+    sent the result, so that `wildmatch` can run it without recursing and answer each pair once.
+    """
     while _byte_at(pattern, p_index) != _NUL:
         p_ch = _byte_at(pattern, p_index)
         t_ch = _byte_at(text, t_index)
@@ -233,7 +244,7 @@ def _dowild(pattern: bytes, p_index: int, text: bytes, t_index: int, *, pathname
             if pathname and t_ch == _SLASH:
                 return _WM_NOMATCH
         elif p_ch == _STAR:
-            outcome = _match_star(pattern, p_index, text, t_index, pathname=pathname)
+            outcome = yield from _match_star(pattern, p_index, text, t_index, pathname=pathname)
             if isinstance(outcome, int):
                 return outcome
             p_index, t_index = outcome
@@ -247,10 +258,10 @@ def _dowild(pattern: bytes, p_index: int, text: bytes, t_index: int, *, pathname
         t_index += 1
     if t_index < len(text):
         return _WM_NOMATCH
-    return _WM_MATCH
+    return _WM_MATCH  # ruff: ignore[return-in-generator]  # a step's result is its return value, which `wildmatch` reads
 
 
-def _match_star(pattern: bytes, p_index: int, text: bytes, t_index: int, *, pathname: bool) -> int | tuple[int, int]:
+def _match_star(pattern: bytes, p_index: int, text: bytes, t_index: int, *, pathname: bool) -> _StarSteps:
     """The `*` case of `dowild`: a final result, or the indices to resume at when a single `*` consumed up to a `/`."""
     match_slash: bool
     p_index += 1
@@ -265,7 +276,7 @@ def _match_star(pattern: bytes, p_index: int, text: bytes, t_index: int, *, path
             following in {_NUL, _SLASH} or (following == _BACKSLASH and _byte_at(pattern, p_index + 1) == _SLASH)
         ):
             # A "**/" may match no directory at all: try the rest of the pattern right here first.
-            if following == _SLASH and _dowild(pattern, p_index + 1, text, t_index, pathname=pathname) == _WM_MATCH:
+            if following == _SLASH and (yield (p_index + 1, t_index)) == _WM_MATCH:
                 return _WM_MATCH
             match_slash = True
         else:
@@ -295,7 +306,7 @@ def _match_star(pattern: bytes, p_index: int, text: bytes, t_index: int, *, path
                 t_index += 1
             if t_ch != following:
                 return _WM_ABORT_ALL if match_slash else _WM_ABORT_TO_STARSTAR
-        matched = _dowild(pattern, p_index, text, t_index, pathname=pathname)
+        matched = yield (p_index, t_index)
         if matched != _WM_NOMATCH:
             if not match_slash or matched != _WM_ABORT_TO_STARSTAR:
                 return matched
@@ -303,7 +314,7 @@ def _match_star(pattern: bytes, p_index: int, text: bytes, t_index: int, *, path
             return _WM_ABORT_TO_STARSTAR
         t_index += 1
         t_ch = _byte_at(text, t_index)
-    return _WM_ABORT_ALL
+    return _WM_ABORT_ALL  # ruff: ignore[return-in-generator]  # the star's result is its return value, which `yield from` reads
 
 
 def wildmatch(pattern: bytes, text: bytes, *, pathname: bool) -> bool:
@@ -311,8 +322,33 @@ def wildmatch(pattern: bytes, text: bytes, *, pathname: bool) -> bool:
 
     With `pathname`, `*`, `?` and a bracket expression never match a `/`, and `**` matches across
     directories where a slash or an end of pattern bounds it.
+
+    The steps of `dowild` are driven from a list rather than the call stack, and the result for each
+    pair of pattern and text positions is remembered, so it is worked out once per match.
     """
-    return _dowild(pattern, 0, text, 0, pathname=pathname) == _WM_MATCH
+    known: dict[tuple[int, int], int] = {}
+    pending: list[tuple[tuple[int, int], _Steps]] = [((0, 0), _dowild(pattern, 0, text, 0, pathname=pathname))]
+    answer: int | None = None
+    while True:
+        indices, steps = pending[-1]
+        try:
+            # A step just started is started; any later step is sent the answer it asked for.
+            wanted = next(steps) if answer is None else steps.send(answer)
+        except StopIteration as finished:
+            result: int = finished.value
+            known[indices] = result
+            pending.pop()
+            if not pending:
+                return result == _WM_MATCH
+            answer = result
+            continue
+        remembered = known.get(wanted)
+        if remembered is not None:
+            answer = remembered
+            continue
+        # A step only ever asks about a later index of the pattern, so it never waits on itself.
+        pending.append((wanted, _dowild(pattern, wanted[0], text, wanted[1], pathname=pathname)))
+        answer = None
 
 
 # ── dir.c ─────────────────────────────────────────────────────────────────────
