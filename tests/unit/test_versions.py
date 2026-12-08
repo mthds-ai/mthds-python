@@ -12,9 +12,9 @@ class TestVersions:
         # Pinned deliberately: these are copies of a cut made in the standard
         # (https://mthds.ai/latest/spec/versioning/), so a value moving here without a
         # cut moving there is exactly what this asserts against.
-        assert MTHDS_STANDARD_VERSION == "10.0.0"
+        assert MTHDS_STANDARD_VERSION == "11.1.0"
         assert PROTOCOL_VERSION == "2.1.0"
-        assert CORE_ERROR_REGISTRY_VERSION == "10.0.0"
+        assert CORE_ERROR_REGISTRY_VERSION == "11.1.0"
         assert is_valid_semver(MTHDS_STANDARD_VERSION)
         assert is_valid_semver(PROTOCOL_VERSION)
         assert is_valid_semver(CORE_ERROR_REGISTRY_VERSION)
@@ -23,8 +23,9 @@ class TestVersions:
         ("topic", "constraint", "is_satisfied"),
         [
             ("the constraint every manifest written before the 2.0.0 cut carries", ">=1.0.0", True),
-            ("an exact pin on the current standard", "10.0.0", True),
-            ("the constraint the standard's own manifest example carries", ">=10.0.0", True),
+            ("an exact pin on the current standard", "11.1.0", True),
+            ("the same exact pin with its operator", "==11.1.0", True),
+            ("the constraint the standard's own manifest example carries", ">=11.1.0", True),
             ("a package needing the crate-key wire form", ">=2.1.0", True),
             ("a package needing the verdict natives", ">=3.0.0", True),
             ("a package needing the binding step", ">=4.0.0", True),
@@ -37,21 +38,30 @@ class TestVersions:
             ("a package needing stored Text, Html and JSON values", ">=9.0.0", True),
             ("a package needing a sheet range", ">=9.1.0", True),
             ("a package needing contract facts and choice options", ">=9.2.0", True),
-            ("a caret range over the current major", "^10.0.0", True),
-            ("a tilde range over the current minor", "~10.0.0", True),
-            ("a wildcard over the current major", "10.*", True),
+            ("a package needing the audio natives", ">=10.0.0", True),
+            ("a package needing bounded contract-fact patterns", ">=11.0.0", True),
+            ("a caret range over the current major", "^11.0.0", True),
+            ("a tilde range over the current minor", "~11.1.0", True),
+            ("a wildcard over the current minor", "11.1.*", True),
+            ("a wildcard over the current major", "11.*", True),
             ("any standard version at all", "*", True),
-            ("a compound range spelled with a space, as the manifest format documents it", ">=10.0.0, <11.0.0", True),
-            ("the same compound range spelled without one", ">=10.0.0,<11.0.0", True),
-            ("an exact pin on the last cut of the superseded major", "9.2.0", False),
-            ("a tilde range over the superseded major's last minor", "~9.2.0", False),
-            ("a caret range over the superseded major", "^9.0.0", False),
-            ("a wildcard over the superseded major", "9.*", False),
-            ("an exact pin on an earlier major", "8.2.0", False),
+            ("a compound range spelled with a space, as the manifest format documents it", ">=11.1.0, <12.0.0", True),
+            ("the same compound range spelled without one", ">=11.1.0,<12.0.0", True),
+            ("an exact pin on the first cut of the current major", "11.0.0", False),
+            ("the same exact pin with its operator", "==11.0.0", False),
+            ("a tilde range over the first minor of the current major", "~11.0.0", False),
+            ("a wildcard over the first minor of the current major", "11.0.*", False),
+            ("a package capped below the current cut", "<=11.0.0", False),
+            ("a compound range closing below the current cut", ">=11.0.0, <11.1.0", False),
+            ("an exact pin on the superseded major", "10.0.0", False),
+            ("a caret range over the superseded major", "^10.0.0", False),
+            ("a wildcard over the superseded major", "10.*", False),
+            ("a compound range closing below the current major", ">=10.0.0, <11.0.0", False),
+            ("an exact pin on an earlier major", "9.2.0", False),
+            ("a caret range over an older major this library implemented", "^9.0.0", False),
             ("a tilde range over an older major's minor", "~7.0.0", False),
-            ("a package that predates the cut and says so", "<10.0.0", False),
-            ("a package needing a standard that does not exist yet", ">=11.0.0", False),
-            ("a compound range closing below the current standard", ">=9.0.0, <10.0.0", False),
+            ("a package that predates the cut and says so", "<11.1.0", False),
+            ("a package needing a standard that does not exist yet", ">=11.2.0", False),
         ],
     )
     def test_manifest_constraint_evaluated_against_the_standard_version(self, topic: str, constraint: str, is_satisfied: bool):
