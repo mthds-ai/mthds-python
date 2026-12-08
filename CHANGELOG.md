@@ -4,7 +4,7 @@
 
 ### Added
 
-- **The `webpage` intent word**: `IntentWord` gains `WEBPAGE`, which MTHDS standard `11.1.0` defines for a document-valued site whose value is a page on the web, given by its address, so a consumer can ask for the address first rather than for an upload. Code that matches exhaustively over `IntentWord` must add a `webpage` arm.
+- **The `webpage` intent word (Breaking)**: `IntentWord` gains `WEBPAGE`, which MTHDS standard `11.1.0` defines for a document-valued site whose value is a page on the web, given by its address, so a consumer can ask for the address first rather than for an upload. Code that matches exhaustively over `IntentWord` must add a `webpage` arm.
 - **The sites each intent word applies to**: `mthds.protocol.intent_hints` names the value classes of site (`IntentSiteClass`: `text`, `number`, `image`, `document`), states the classes each `intent` word applies to in `IntentWord.site_classes` and `INTENT_WORD_SITES`, and answers `intent_word_applies_to(word, site)`, so a consumer can tell an applicable word from one it ignores: `webpage` applies to a document-valued site only, `scan` to an image-valued or a document-valued one, and a word this version does not define to none.
 
 ### Changed
