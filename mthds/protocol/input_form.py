@@ -1,4 +1,4 @@
-"""Wire models for the input-form descriptor — mirrors `docs/spec/input-form-descriptor.md` (the standard's normative page, MTHDS standard `10.0.0`).
+"""Wire models for the input-form descriptor — mirrors `docs/spec/input-form-descriptor.md` (the standard's normative page, MTHDS standard `11.1.0`).
 
     input_form : InputForm = dict[pipe_ref, PipeInputFormDescriptor]
         PipeInputFormDescriptor.fields : list[InputFormField], in authored input order
