@@ -1184,7 +1184,13 @@ class PipeOutputInvalidParams(BaseModel):
     output_concept: Annotated[str, Field(description="The concept the output is declared as.")]
     fields: Annotated[
         list[str],
-        Field(description=("The fields of the output that fail the concept's structure, `mime_type` for a produced file in none of its formats.")),
+        Field(
+            description=(
+                "The fields of the output that fail the concept's structure, a produced file in none of its formats "
+                "named by the dotted path to its `mime_type`: `mime_type` when the output is the file, and the path "
+                "of the field holding it followed by `mime_type` otherwise, such as `report.mime_type`."
+            )
+        ),
     ]
 
 
