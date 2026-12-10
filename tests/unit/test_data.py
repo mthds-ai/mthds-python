@@ -527,6 +527,92 @@ class ContractFactWireNodes:
     ]
 
 
+class FileFormatWireNodes:
+    """Field descriptors carrying the 11.2.0 `file_formats` slot, as a producer states it on the wire.
+
+    `NDA_SLOT` and `NDA_SLOT_INHERITED` are the standard's own example (`docs/spec/input-form-descriptor.md`,
+    "Contract Facts on a Descriptor"): a slot typed by `legal.Nda`, which refines `native.Document` and
+    declares `["pdf", "docx"]`, with its own `["docx"]` and without it.
+    """
+
+    NDA_SLOT: ClassVar[dict[str, Any]] = {
+        "kind": "document",
+        "name": "nda",
+        "concept_ref": "legal.Nda",
+        "refines": ["native.Document"],
+        "required": True,
+        "presence": "plain",
+        "gating": True,
+        "file_formats": ["docx"],
+    }
+    NDA_SLOT_INHERITED: ClassVar[dict[str, Any]] = {
+        "kind": "document",
+        "name": "nda",
+        "concept_ref": "legal.Nda",
+        "refines": ["native.Document"],
+        "required": True,
+        "presence": "plain",
+        "gating": True,
+        "file_formats": ["pdf", "docx"],
+    }
+    CLAIM_FORM_SLOT: ClassVar[dict[str, Any]] = {
+        "kind": "document",
+        "name": "claim_form",
+        "concept_ref": "claims.ClaimForm",
+        "refines": ["native.Document"],
+        "required": True,
+        "presence": "plain",
+        "gating": True,
+        "file_formats": ["pdf", "jpeg"],
+        "hints": {"intent": "scan"},
+    }
+    PLURAL_PHOTOS_SLOT: ClassVar[dict[str, Any]] = {
+        "kind": "list",
+        "name": "photos",
+        "concept_ref": "native.Image",
+        "required": True,
+        "presence": "plain",
+        "gating": False,
+        "item": {"kind": "image", "concept_ref": "native.Image", "required": True, "file_formats": ["png", "jpeg"]},
+    }
+    RECORDING_SLOT: ClassVar[dict[str, Any]] = {
+        "kind": "audio",
+        "name": "recording",
+        "concept_ref": "native.Audio",
+        "required": True,
+        "presence": "plain",
+        "gating": True,
+        "file_formats": ["mp3", "wav", "m4a", "ogg"],
+    }
+
+    # Each is refused at the parse as a top-level field, with the words its refusal carries.
+    REFUSED: ClassVar[list[tuple[str, dict[str, Any], str]]] = [
+        ("an empty list", {"kind": "document", "file_formats": []}, "at least 1 item"),
+        ("a token listed twice", {"kind": "document", "file_formats": ["pdf", "pdf"]}, "list a token twice"),
+        ("a token outside the table", {"kind": "document", "file_formats": ["rtf"]}, "file_formats"),
+        ("a token spelled in capitals", {"kind": "document", "file_formats": ["PDF"]}, "file_formats"),
+        ("a media type in place of a token", {"kind": "document", "file_formats": ["application/pdf"]}, "file_formats"),
+        (
+            "an audio format on a document",
+            {"kind": "document", "file_formats": ["pdf", "mp3"]},
+            r"\['mp3'\], which a site of the file class 'document' does not take",
+        ),
+        (
+            "a document format on an image",
+            {"kind": "image", "file_formats": ["png", "pdf"]},
+            r"\['pdf'\], which a site of the file class 'image' does not take",
+        ),
+        (
+            "an image format on an audio",
+            {"kind": "audio", "file_formats": ["png"]},
+            r"\['png'\], which a site of the file class 'audio' does not take",
+        ),
+        ("file formats on a text node", {"kind": "text", "file_formats": ["txt"]}, "file_formats"),
+        ("file formats on a list node", {"kind": "list", "item": {"kind": "document", "required": True}, "file_formats": ["pdf"]}, "file_formats"),
+        ("an explicit null", {"kind": "document", "file_formats": None}, "file_formats: null"),
+    ]
+
+
 class StoredNativeContractCases:
     """The natives a run may store, as the corpus's `scaffold_stored_natives` pipe captures them.
 

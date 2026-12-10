@@ -3,11 +3,16 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from mthds.protocol.file_formats import FileFormat
 from mthds.protocol.input_form import (
     Aggregate,
+    AudioField,
     ChoiceOption,
     ContractFormat,
+    DocumentField,
+    DocumentItem,
     EnumField,
+    ImageItem,
     ListField,
     NumberField,
     ObjectField,
@@ -17,7 +22,7 @@ from mthds.protocol.input_form import (
     TextItem,
 )
 from mthds.protocol.output_form import PipeOutputFormDescriptor
-from tests.unit.test_data import ContractFactWireNodes
+from tests.unit.test_data import ContractFactWireNodes, FileFormatWireNodes
 
 
 def _nested(node: dict[str, Any]) -> dict[str, Any]:
@@ -151,3 +156,67 @@ class TestProtocolContractFacts:
             "unit": "EUR",
             "aggregate": "sum",
         }
+
+    @pytest.mark.parametrize(
+        ("wire_node", "file_formats"),
+        [
+            pytest.param(FileFormatWireNodes.NDA_SLOT, ["docx"], id="the-slots-own-list"),
+            pytest.param(FileFormatWireNodes.NDA_SLOT_INHERITED, ["pdf", "docx"], id="the-concepts-list"),
+            pytest.param(FileFormatWireNodes.CLAIM_FORM_SLOT, ["pdf", "jpeg"], id="a-document-taking-an-image-format"),
+        ],
+    )
+    def test_a_document_node_carries_its_effective_file_formats(self, wire_node: dict[str, Any], file_formats: list[str]):
+        """The page's example parses: the slot's effective list rides its `document` node as typed tokens, in declared order."""
+        wire = {"fields": [wire_node]}
+        descriptor = PipeInputFormDescriptor.model_validate(wire)
+        nda = descriptor.fields[0]
+        assert isinstance(nda, DocumentField)
+        assert nda.file_formats == [FileFormat(token) for token in file_formats]
+        assert descriptor.model_dump() == wire
+        assert descriptor.model_dump(mode="json") == wire
+
+    def test_a_plural_slots_file_formats_sit_on_its_item_and_audio_takes_every_audio_format(self):
+        """On a plural slot the list rides the `item`, the `list` node carrying none; an `audio` node takes the four audio formats."""
+        wire = {"fields": [FileFormatWireNodes.PLURAL_PHOTOS_SLOT, FileFormatWireNodes.RECORDING_SLOT]}
+        descriptor = PipeInputFormDescriptor.model_validate(wire)
+        photos, recording = descriptor.fields
+        assert isinstance(photos, ListField)
+        assert isinstance(photos.item, ImageItem)
+        assert photos.item.file_formats == [FileFormat.PNG, FileFormat.JPEG]
+        assert isinstance(recording, AudioField)
+        assert recording.file_formats == [FileFormat.MP3, FileFormat.WAV, FileFormat.M4A, FileFormat.OGG]
+        assert descriptor.model_dump(mode="json") == wire
+
+    def test_a_file_node_without_formats_states_none(self):
+        """A site with no effective file formats has no `file_formats` member, so a method declaring none keeps its descriptor."""
+        node = DocumentItem(concept_ref="native.Document", required=True)
+        assert node.file_formats is None
+        assert node.model_dump() == {"kind": "document", "concept_ref": "native.Document", "required": True}
+
+    @pytest.mark.parametrize(
+        ("node", "refusal"),
+        [pytest.param(node, refusal, id=topic) for topic, node, refusal in FileFormatWireNodes.REFUSED],
+    )
+    def test_file_formats_outside_their_shape_are_refused(self, node: dict[str, Any], refusal: str):
+        """A list that is empty, repeats a token, names no token, or names a token the node's file class does not take fails the parse."""
+        top_level = {"name": "attachment", "required": True, "presence": "plain", "gating": True, **node}
+        with pytest.raises(ValidationError, match=refusal):
+            PipeInputFormDescriptor.model_validate({"fields": [top_level]})
+
+    def test_an_output_node_carries_its_concepts_file_formats(self):
+        """The output node states its concept's effective file formats, so a consumer knows a step writes a Word document before any run."""
+        wire = {
+            "field": {
+                "kind": "document",
+                "name": "output",
+                "concept_ref": "legal.Redline",
+                "refines": ["native.Document"],
+                "required": True,
+                "file_formats": ["docx"],
+            }
+        }
+        descriptor = PipeOutputFormDescriptor.model_validate(wire)
+        output = descriptor.field
+        assert isinstance(output, DocumentField)
+        assert output.file_formats == [FileFormat.DOCX]
+        assert descriptor.model_dump(mode="json") == wire

@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **The pipe hint vocabularies (Breaking)**: `HintKey` gains `STAGE`, `TASK`, `FOCUS` and `STAKES`, the keys MTHDS standard `11.2.0` defines for a pipe's own `hints` table, with their words in `StageWord`, `TaskWord`, `FocusWord` and `StakesWord`; `HintKey.is_pipe_key`, `VALUE_HINT_KEYS`, `PIPE_HINT_KEYS`, `is_value_hint_key`, `is_pipe_hint_key`, `is_stage_word`, `is_task_word`, `is_focus_word` and `is_stakes_word` tell a pipe key from a value key and a known word from an unknown one. Code that matches exhaustively over `HintKey` must add the four arms.
+- **The file-format tokens**: `mthds.protocol.file_formats` names the standard's format tokens (`FileFormat`), the file class each names (`FileClass`: `document`, `image`, `audio`), each token's media types, the first being the one to write in `mime_type`, and the classes of format each class of site takes, and answers `is_file_format`, `file_class_takes_format` and `file_format_of_media_type`, which compares a type and subtype ignoring case and parameters and gives `None` for an unknown type.
+- **`file_formats` on a file node**: the input-form and output-form descriptors' `document`, `image` and `audio` nodes carry the site's effective `file_formats`, absent when the site has none, so a renderer can narrow its file picker and a consumer can tell what kind of file a step writes. A list that is empty, repeats a token, or holds a token the node's file class does not take fails the parse.
+
+### Changed
+
+- **Standard version `11.2.0` and core error registry `11.2.0` (Breaking)**: `MTHDS_STANDARD_VERSION` moves from `11.1.0` to `11.2.0`, so a manifest's `mthds_version` of `>=11.2.0`, as the standard's own example now reads, passes, while one capped below `11.2.0`, such as an exact `11.1.0`, `~11.1.0` or `11.1.*`, no longer does. `CORE_ERROR_REGISTRY_VERSION` moves to `11.2.0`: `MethodHintInvalidReason` gains `unknown_stage`, `inapplicable_stage`, `unknown_task`, `inapplicable_task`, `unknown_focus`, `inapplicable_focus`, `unknown_stakes` and `inapplicable_stakes`, and the sentences of `method.contract_fact_invalid`, `input.invalid` and `pipe.output_invalid` cover a file outside its site's formats. `PROTOCOL_VERSION` stays at `2.1.0`.
+
 ## [v0.31.0] - 2026-12-08
 
 ### Added
