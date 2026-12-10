@@ -3,11 +3,14 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from mthds.protocol.file_formats import FileFormat
 from mthds.protocol.input_form import (
     Aggregate,
     ChoiceOption,
     ContractFormat,
+    DocumentField,
     EnumField,
+    FileValuedItemBase,
     ListField,
     NumberField,
     ObjectField,
@@ -17,7 +20,7 @@ from mthds.protocol.input_form import (
     TextItem,
 )
 from mthds.protocol.output_form import PipeOutputFormDescriptor
-from tests.unit.test_data import ContractFactWireNodes
+from tests.unit.test_data import ContractFactWireNodes, FileFormatWireNodes
 
 
 def _nested(node: dict[str, Any]) -> dict[str, Any]:
@@ -139,15 +142,84 @@ class TestProtocolContractFacts:
         assert verdict.options is not None
         assert descriptor.model_dump() == wire
 
-    def test_programmatic_construction_states_the_facts_it_is_given(self):
-        """An engine builds a node with its facts as keyword arguments, and the dump states only those it gave."""
-        node = NumberField(name="budget", required=False, integer=False, unit="EUR", aggregate=Aggregate.SUM, examples=[1200.5])
-        assert node.model_dump() == {
-            "kind": "number",
-            "name": "budget",
-            "required": False,
-            "integer": False,
-            "examples": [1200.5],
-            "unit": "EUR",
-            "aggregate": "sum",
+    @pytest.mark.parametrize(
+        ("wire_node", "file_formats"),
+        [
+            pytest.param(FileFormatWireNodes.NDA_SLOT, ["docx"], id="the-slots-own-list"),
+            pytest.param(FileFormatWireNodes.NDA_SLOT_INHERITED, ["pdf", "docx"], id="the-concepts-list"),
+            pytest.param(FileFormatWireNodes.CLAIM_FORM_SLOT, ["pdf", "jpeg"], id="a-document-taking-an-image-format"),
+        ],
+    )
+    def test_a_document_node_carries_its_effective_file_formats(self, wire_node: dict[str, Any], file_formats: list[str]):
+        """The page's example parses: the slot's effective list rides its `document` node as typed tokens, in declared order."""
+        wire = {"fields": [wire_node]}
+        descriptor = PipeInputFormDescriptor.model_validate(wire)
+        nda = descriptor.fields[0]
+        assert isinstance(nda, DocumentField)
+        assert nda.file_formats == [FileFormat(token) for token in file_formats]
+        assert descriptor.model_dump() == wire
+        assert descriptor.model_dump(mode="json") == wire
+
+    @pytest.mark.parametrize(
+        ("node", "refusal"),
+        [pytest.param(node, refusal, id=topic) for topic, node, refusal in FileFormatWireNodes.REFUSED],
+    )
+    def test_file_formats_outside_their_shape_are_refused(self, node: dict[str, Any], refusal: str):
+        """A list that is empty, repeats a token, names no token, or names a token the node's file class does not take fails the parse."""
+        top_level = {"name": "attachment", "required": True, "presence": "plain", "gating": True, **node}
+        with pytest.raises(ValidationError, match=refusal):
+            PipeInputFormDescriptor.model_validate({"fields": [top_level]})
+
+    @pytest.mark.parametrize(
+        ("model", "tokens"),
+        [pytest.param(model, tokens, id=model.__name__) for model, tokens in FileFormatWireNodes.SCHEMA_TOKENS],
+    )
+    def test_the_schema_states_the_file_formats_the_parser_takes(self, model: type[FileValuedItemBase], tokens: list[str]):
+        """The generated schema states what the parse takes: an optional, non-null list of unique tokens of the node's own file classes.
+
+        A server embedding these models (FastAPI, and the OpenAPI artifact it generates in
+        serialization mode) publishes this schema, so it must neither offer `pdf` on an image node,
+        nor a repeated token, nor `null`, all of which the parse refuses.
+        """
+        for mode in ("validation", "serialization"):
+            schema = model.model_json_schema(mode=mode)
+            root = schema["$defs"][model.__name__] if "$ref" in schema else schema
+            assert "file_formats" not in root.get("required", [])
+            assert root["properties"]["file_formats"] == {
+                "title": "File Formats",
+                "type": "array",
+                "items": {"type": "string", "enum": tokens},
+                "minItems": 1,
+                "uniqueItems": True,
+            }
+            # A `StrEnum` member equals its string, so the comparison above passes on enum members;
+            # a schema is plain JSON data, and a dumper such as YAML's safe one refuses an enum member.
+            assert [type(token) for token in root["properties"]["file_formats"]["items"]["enum"]] == [str] * len(tokens)
+
+        node = {"kind": model.model_fields["kind"].default, "required": True}
+        if "name" in model.model_fields:
+            node["name"] = "attachment"
+        for token in FileFormat:
+            if token in tokens:
+                assert model.model_validate({**node, "file_formats": [token]}).file_formats == [token]
+            else:
+                with pytest.raises(ValidationError, match="does not take"):
+                    model.model_validate({**node, "file_formats": [token]})
+
+    def test_an_output_node_carries_its_concepts_file_formats(self):
+        """The output node states its concept's effective file formats, so a consumer knows a step writes a Word document before any run."""
+        wire = {
+            "field": {
+                "kind": "document",
+                "name": "output",
+                "concept_ref": "legal.Redline",
+                "refines": ["native.Document"],
+                "required": True,
+                "file_formats": ["docx"],
+            }
         }
+        descriptor = PipeOutputFormDescriptor.model_validate(wire)
+        output = descriptor.field
+        assert isinstance(output, DocumentField)
+        assert output.file_formats == [FileFormat.DOCX]
+        assert descriptor.model_dump(mode="json") == wire

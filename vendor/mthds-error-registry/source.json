@@ -1,11 +1,11 @@
 {
   "source_repository": "mthds-ai/mthds",
   "source_directory": "docs/spec/openapi",
-  "source_ref": "v11.1.0",
-  "source_commit": "ff9dfd137d20b5531d07a38c433a79993e55bffc",
-  "registry_version": "11.1.0",
+  "source_ref": "v11.2.0",
+  "source_commit": "015d20295eca7a2e2f472b6e2b1f226b285d898d",
+  "registry_version": "11.2.0",
   "files": {
-    "mthds-error-registry.json": "14b45834758701bfaf56664348ecff79b64cb1eae7bb4b1aa86f65d72593bb0b",
+    "mthds-error-registry.json": "7f33d1bc5c411a5e1b159387fffd18d8cd3da8b7913c64b28ef738059bfd0909",
     "mthds-error-registry.schema.json": "2923af37db081788fdfaf43d8d0e24a39e68be3ebd43f75ef64a04f87480e723"
   }
 }

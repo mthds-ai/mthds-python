@@ -1,5 +1,17 @@
 # Changelog
 
+## [v0.32.0] - 2026-12-10
+
+### Added
+
+- **The pipe hint vocabularies (Breaking)**: `HintKey` gains `STAGE`, `TASK`, `FOCUS` and `STAKES`, the keys MTHDS standard `11.2.0` defines for a pipe's own `hints` table, with their words in `StageWord`, `TaskWord` (`extraction`, `classification`, `scoring`, `comparison`, `decision`, `summarization`, `writing`, `translation`, `transformation`, `consolidation`, `planning`, `verification`, `ranking`, `calculation`, `inspection`), `FocusWord` and `StakesWord`; `HintKey.is_pipe_key`, `VALUE_HINT_KEYS`, `PIPE_HINT_KEYS`, `is_value_hint_key`, `is_pipe_hint_key`, `is_stage_word`, `is_task_word`, `is_focus_word` and `is_stakes_word` tell a pipe key from a value key and a known word from an unknown one. Code that matches exhaustively over `HintKey` must add the four arms.
+- **The file-format tokens**: `mthds.protocol.file_formats` names the standard's format tokens (`FileFormat`), the file class each names (`FileClass`: `document`, `image`, `audio`), each token's media types, the first being the one to write in `mime_type`, and the classes of format each class of site takes, and answers `is_file_format`, `file_class_takes_format` and `file_format_of_media_type`, which compares a type and subtype ignoring case and parameters and gives `None` for an unknown type.
+- **`file_formats` on a file node**: the input-form and output-form descriptors' `document`, `image` and `audio` nodes carry the site's effective `file_formats`, absent when the site has none, so a renderer can narrow its file picker and a consumer can tell what kind of file a step writes. A list that is empty, repeats a token, or holds a token the node's file class does not take fails the parse. The models' JSON Schema, in validation and serialization mode alike, states the same rule: `file_formats` is optional but never `null`, with at least one item, unique items, and an enum of the tokens the node's file class takes, written as plain strings, so the OpenAPI artifact a server generates from them offers no list the parse refuses and dumps to YAML as well as to JSON.
+
+### Changed
+
+- **Standard version `11.2.0` and core error registry `11.2.0` (Breaking)**: `MTHDS_STANDARD_VERSION` moves from `11.1.0` to `11.2.0`, so a manifest's `mthds_version` of `>=11.2.0`, as the standard's own example now reads, passes, while one capped below `11.2.0`, such as an exact `11.1.0`, `~11.1.0` or `11.1.*`, no longer does. `CORE_ERROR_REGISTRY_VERSION` moves to `11.2.0`: `MethodHintInvalidReason` gains `unknown_stage`, `inapplicable_stage`, `unknown_task`, `inapplicable_task`, `unknown_focus`, `inapplicable_focus`, `unknown_stakes` and `inapplicable_stakes`, and the sentences of `method.contract_fact_invalid`, `input.invalid` and `pipe.output_invalid` cover a file outside its site's formats: the file is judged on the media type learned when its bytes are read, its declared `mime_type` deciding only when the read gives none, and is named by the dotted path to its `mime_type`, such as `report.mime_type`, which `PipeOutputInvalidParams.fields` describes. The registry is vendored from the standard's `v11.2.0` release. `PROTOCOL_VERSION` stays at `2.1.0`.
+
 ## [v0.31.0] - 2026-12-08
 
 ### Added

@@ -120,7 +120,7 @@ class TestInputFormProtocolModels:
 
     @pytest.mark.parametrize("foreign_slot", [pytest.param(foreign_slot, id=topic) for topic, foreign_slot in AudioFormCases.FOREIGN_SLOTS])
     def test_an_audio_node_carries_no_slot_of_another_kind(self, foreign_slot: dict[str, Any]) -> None:
-        """`audio` carries no accept-list and no slot of another kind: what the value is rides `concept_ref`."""
+        """`audio` carries no slot of another kind: its one accept-list is `file_formats`, and what the value is rides `concept_ref`."""
         node = {"kind": "audio", "name": "recording", "required": True, "presence": "plain", "gating": True, **foreign_slot}
         with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
             PipeInputFormDescriptor.model_validate({"fields": [node]})
