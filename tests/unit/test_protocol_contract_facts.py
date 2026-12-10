@@ -12,6 +12,7 @@ from mthds.protocol.input_form import (
     DocumentField,
     DocumentItem,
     EnumField,
+    FileValuedItemBase,
     ImageItem,
     ListField,
     NumberField,
@@ -202,6 +203,39 @@ class TestProtocolContractFacts:
         top_level = {"name": "attachment", "required": True, "presence": "plain", "gating": True, **node}
         with pytest.raises(ValidationError, match=refusal):
             PipeInputFormDescriptor.model_validate({"fields": [top_level]})
+
+    @pytest.mark.parametrize(
+        ("model", "tokens"),
+        [pytest.param(model, tokens, id=model.__name__) for model, tokens in FileFormatWireNodes.SCHEMA_TOKENS],
+    )
+    def test_the_schema_states_the_file_formats_the_parser_takes(self, model: type[FileValuedItemBase], tokens: list[str]):
+        """The generated schema states what the parse takes: an optional, non-null list of unique tokens of the node's own file classes.
+
+        A server embedding these models (FastAPI, and the OpenAPI artifact it generates in
+        serialization mode) publishes this schema, so it must neither offer `pdf` on an image node,
+        nor a repeated token, nor `null`, all of which the parse refuses.
+        """
+        for mode in ("validation", "serialization"):
+            schema = model.model_json_schema(mode=mode)
+            root = schema["$defs"][model.__name__] if "$ref" in schema else schema
+            assert "file_formats" not in root.get("required", [])
+            assert root["properties"]["file_formats"] == {
+                "title": "File Formats",
+                "type": "array",
+                "items": {"type": "string", "enum": tokens},
+                "minItems": 1,
+                "uniqueItems": True,
+            }
+
+        node = {"kind": model.model_fields["kind"].default, "required": True}
+        if "name" in model.model_fields:
+            node["name"] = "attachment"
+        for token in FileFormat:
+            if token in tokens:
+                assert model.model_validate({**node, "file_formats": [token]}).file_formats == [token]
+            else:
+                with pytest.raises(ValidationError, match="does not take"):
+                    model.model_validate({**node, "file_formats": [token]})
 
     def test_an_output_node_carries_its_concepts_file_formats(self):
         """The output node states its concept's effective file formats, so a consumer knows a step writes a Word document before any run."""

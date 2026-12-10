@@ -95,13 +95,18 @@ the standard, as a minor version.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Any, ClassVar, Literal, Self, TypeAlias, cast
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, TypeAlias, cast
 
-from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, StrictStr, model_serializer, model_validator
+from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler, SerializerFunctionWrapHandler, StrictStr, model_serializer, model_validator
+from typing_extensions import override
 
 from mthds.protocol.file_formats import FileClass, FileFormat
 from mthds.protocol.pipe_io_contracts import PresenceMarker
 from mthds.protocol.problem.json_types import JsonInteger, JsonNumber
+
+if TYPE_CHECKING:
+    from pydantic.json_schema import JsonSchemaValue
+    from pydantic_core import CoreSchema
 
 
 class FieldKind(StrEnum):
@@ -463,6 +468,32 @@ class FileValuedItemBase(InputFormItemBase):
             msg = f"The file formats of {self.node_label} list {foreign!r}, which a site of the file class '{self.file_class}' does not take"
             raise ValueError(msg)
         return self
+
+    @classmethod
+    @override
+    def __get_pydantic_json_schema__(cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
+        """State `file_formats` in the generated schema as the parse takes it, for this node's file class.
+
+        The annotation alone would publish a nullable list of any token, repeats included, all of
+        which the parse refuses: an explicit `null` (a slot that does not apply is absent), a token
+        listed twice, and a token of a class of format the node's file class does not take. A server
+        embedding these models (FastAPI, and the OpenAPI artifact it generates) publishes this
+        schema, so it states the same rule: optional, never `null`, at least one token, each once,
+        drawn from the formats the node's file class takes, in table order.
+        """
+        json_schema = super().__get_pydantic_json_schema__(core_schema, handler)
+        model_schema = handler.resolve_ref_schema(json_schema)
+        tokens: list[str] = []
+        for format_class in cls.file_class.takes:
+            tokens.extend(format_class.formats)
+        model_schema["properties"]["file_formats"] = {
+            "title": "File Formats",
+            "type": "array",
+            "items": {"type": "string", "enum": tokens},
+            "minItems": 1,
+            "uniqueItems": True,
+        }
+        return json_schema
 
 
 class DocumentItem(FileValuedItemBase):

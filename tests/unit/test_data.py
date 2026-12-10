@@ -6,9 +6,15 @@ from typing import Any, ClassVar
 
 from mthds.method_tree.file_entry import Base64FileEntry, FileEntry, HashFileEntry
 from mthds.protocol.input_form import (
+    AudioField,
+    AudioItem,
     BooleanField,
     ContractFormat,
     DateField,
+    DocumentField,
+    DocumentItem,
+    FileValuedItemBase,
+    ImageField,
     ImageItem,
     InputFormField,
     ListField,
@@ -610,6 +616,20 @@ class FileFormatWireNodes:
         ("file formats on a text node", {"kind": "text", "file_formats": ["txt"]}, "file_formats"),
         ("file formats on a list node", {"kind": "list", "item": {"kind": "document", "required": True}, "file_formats": ["pdf"]}, "file_formats"),
         ("an explicit null", {"kind": "document", "file_formats": None}, "file_formats: null"),
+    ]
+
+    # The tokens each file node's generated schema offers, in table order: a document node takes the
+    # document formats and the image formats, an image node the image formats, an audio node the audio formats.
+    DOCUMENT_TOKENS: ClassVar[list[str]] = ["pdf", "docx", "xlsx", "pptx", "csv", "txt", "md", "html", "png", "jpeg", "webp", "gif", "svg"]
+    IMAGE_TOKENS: ClassVar[list[str]] = ["png", "jpeg", "webp", "gif", "svg"]
+    AUDIO_TOKENS: ClassVar[list[str]] = ["mp3", "wav", "m4a", "ogg"]
+    SCHEMA_TOKENS: ClassVar[list[tuple[type[FileValuedItemBase], list[str]]]] = [
+        (DocumentItem, DOCUMENT_TOKENS),
+        (DocumentField, DOCUMENT_TOKENS),
+        (ImageItem, IMAGE_TOKENS),
+        (ImageField, IMAGE_TOKENS),
+        (AudioItem, AUDIO_TOKENS),
+        (AudioField, AUDIO_TOKENS),
     ]
 
 
