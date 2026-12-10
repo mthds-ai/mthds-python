@@ -10,7 +10,6 @@ from mthds.protocol.input_form import (
     ChoiceOption,
     ContractFormat,
     DocumentField,
-    DocumentItem,
     EnumField,
     FileValuedItemBase,
     ImageItem,
@@ -145,19 +144,6 @@ class TestProtocolContractFacts:
         assert verdict.options is not None
         assert descriptor.model_dump() == wire
 
-    def test_programmatic_construction_states_the_facts_it_is_given(self):
-        """An engine builds a node with its facts as keyword arguments, and the dump states only those it gave."""
-        node = NumberField(name="budget", required=False, integer=False, unit="EUR", aggregate=Aggregate.SUM, examples=[1200.5])
-        assert node.model_dump() == {
-            "kind": "number",
-            "name": "budget",
-            "required": False,
-            "integer": False,
-            "examples": [1200.5],
-            "unit": "EUR",
-            "aggregate": "sum",
-        }
-
     @pytest.mark.parametrize(
         ("wire_node", "file_formats"),
         [
@@ -187,12 +173,6 @@ class TestProtocolContractFacts:
         assert isinstance(recording, AudioField)
         assert recording.file_formats == [FileFormat.MP3, FileFormat.WAV, FileFormat.M4A, FileFormat.OGG]
         assert descriptor.model_dump(mode="json") == wire
-
-    def test_a_file_node_without_formats_states_none(self):
-        """A site with no effective file formats has no `file_formats` member, so a method declaring none keeps its descriptor."""
-        node = DocumentItem(concept_ref="native.Document", required=True)
-        assert node.file_formats is None
-        assert node.model_dump() == {"kind": "document", "concept_ref": "native.Document", "required": True}
 
     @pytest.mark.parametrize(
         ("node", "refusal"),

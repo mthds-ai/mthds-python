@@ -1143,8 +1143,9 @@ class AudioFormCases:
         ]
     }
 
-    # A slot the page defines for another kind, stated on an `audio` node: an accept-list of formats,
-    # an accept-list of mime types and a number's integer flag. What the value is rides `concept_ref`.
+    # A slot the page defines for another kind, or none at all, stated on an `audio` node: an enum's
+    # choices, an accept-list of mime types and a number's integer flag. An `audio` node's one
+    # accept-list is `file_formats`, of format tokens; what the value is rides `concept_ref`.
     FOREIGN_SLOTS: ClassVar[list[tuple[str, dict[str, Any]]]] = [
         ("an enum's choices", {"choices": ["mp3", "wav"]}),
         ("an accept-list of mime types", {"accept": ["audio/mpeg"]}),
