@@ -6,9 +6,15 @@ from typing import Any, ClassVar
 
 from mthds.method_tree.file_entry import Base64FileEntry, FileEntry, HashFileEntry
 from mthds.protocol.input_form import (
+    AudioField,
+    AudioItem,
     BooleanField,
     ContractFormat,
     DateField,
+    DocumentField,
+    DocumentItem,
+    FileValuedItemBase,
+    ImageField,
     ImageItem,
     InputFormField,
     ListField,
@@ -527,6 +533,87 @@ class ContractFactWireNodes:
     ]
 
 
+class FileFormatWireNodes:
+    """Field descriptors carrying the 11.2.0 `file_formats` slot, as a producer states it on the wire.
+
+    `NDA_SLOT` and `NDA_SLOT_INHERITED` are the standard's own example (`docs/spec/input-form-descriptor.md`,
+    "Contract Facts on a Descriptor"): a slot typed by `legal.Nda`, which refines `native.Document` and
+    declares `["pdf", "docx"]`, with its own `["docx"]` and without it.
+    """
+
+    NDA_SLOT: ClassVar[dict[str, Any]] = {
+        "kind": "document",
+        "name": "nda",
+        "concept_ref": "legal.Nda",
+        "refines": ["native.Document"],
+        "required": True,
+        "presence": "plain",
+        "gating": True,
+        "file_formats": ["docx"],
+    }
+    NDA_SLOT_INHERITED: ClassVar[dict[str, Any]] = {
+        "kind": "document",
+        "name": "nda",
+        "concept_ref": "legal.Nda",
+        "refines": ["native.Document"],
+        "required": True,
+        "presence": "plain",
+        "gating": True,
+        "file_formats": ["pdf", "docx"],
+    }
+    CLAIM_FORM_SLOT: ClassVar[dict[str, Any]] = {
+        "kind": "document",
+        "name": "claim_form",
+        "concept_ref": "claims.ClaimForm",
+        "refines": ["native.Document"],
+        "required": True,
+        "presence": "plain",
+        "gating": True,
+        "file_formats": ["pdf", "jpeg"],
+        "hints": {"intent": "scan"},
+    }
+    # Each is refused at the parse as a top-level field, with the words its refusal carries.
+    REFUSED: ClassVar[list[tuple[str, dict[str, Any], str]]] = [
+        ("an empty list", {"kind": "document", "file_formats": []}, "at least 1 item"),
+        ("a token listed twice", {"kind": "document", "file_formats": ["pdf", "pdf"]}, "list a token twice"),
+        ("a token outside the table", {"kind": "document", "file_formats": ["rtf"]}, "file_formats"),
+        ("a token spelled in capitals", {"kind": "document", "file_formats": ["PDF"]}, "file_formats"),
+        ("a media type in place of a token", {"kind": "document", "file_formats": ["application/pdf"]}, "file_formats"),
+        (
+            "an audio format on a document",
+            {"kind": "document", "file_formats": ["pdf", "mp3"]},
+            r"\['mp3'\], which a site of the file class 'document' does not take",
+        ),
+        (
+            "a document format on an image",
+            {"kind": "image", "file_formats": ["png", "pdf"]},
+            r"\['pdf'\], which a site of the file class 'image' does not take",
+        ),
+        (
+            "an image format on an audio",
+            {"kind": "audio", "file_formats": ["png"]},
+            r"\['png'\], which a site of the file class 'audio' does not take",
+        ),
+        ("file formats on a text node", {"kind": "text", "file_formats": ["txt"]}, "file_formats"),
+        ("file formats on a list node", {"kind": "list", "item": {"kind": "document", "required": True}, "file_formats": ["pdf"]}, "file_formats"),
+        ("an explicit null", {"kind": "document", "file_formats": None}, "file_formats: null"),
+    ]
+
+    # The tokens each file node's generated schema offers, in table order: a document node takes the
+    # document formats and the image formats, an image node the image formats, an audio node the audio formats.
+    DOCUMENT_TOKENS: ClassVar[list[str]] = ["pdf", "docx", "xlsx", "pptx", "csv", "txt", "md", "html", "png", "jpeg", "webp", "gif", "svg"]
+    IMAGE_TOKENS: ClassVar[list[str]] = ["png", "jpeg", "webp", "gif", "svg"]
+    AUDIO_TOKENS: ClassVar[list[str]] = ["mp3", "wav", "m4a", "ogg"]
+    SCHEMA_TOKENS: ClassVar[list[tuple[type[FileValuedItemBase], list[str]]]] = [
+        (DocumentItem, DOCUMENT_TOKENS),
+        (DocumentField, DOCUMENT_TOKENS),
+        (ImageItem, IMAGE_TOKENS),
+        (ImageField, IMAGE_TOKENS),
+        (AudioItem, AUDIO_TOKENS),
+        (AudioField, AUDIO_TOKENS),
+    ]
+
+
 class StoredNativeContractCases:
     """The natives a run may store, as the corpus's `scaffold_stored_natives` pipe captures them.
 
@@ -1037,8 +1124,9 @@ class AudioFormCases:
         ]
     }
 
-    # A slot the page defines for another kind, stated on an `audio` node: an accept-list of formats,
-    # an accept-list of mime types and a number's integer flag. What the value is rides `concept_ref`.
+    # A slot the page defines for another kind, or none at all, stated on an `audio` node: an enum's
+    # choices, an accept-list of mime types and a number's integer flag. An `audio` node's one
+    # accept-list is `file_formats`, of format tokens; what the value is rides `concept_ref`.
     FOREIGN_SLOTS: ClassVar[list[tuple[str, dict[str, Any]]]] = [
         ("an enum's choices", {"choices": ["mp3", "wav"]}),
         ("an accept-list of mime types", {"accept": ["audio/mpeg"]}),

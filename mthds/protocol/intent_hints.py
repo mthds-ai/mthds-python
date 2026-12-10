@@ -1,6 +1,8 @@
-"""The intent-hint vocabularies the standard pins at MTHDS `11.1.0` — mirrors `docs/spec/intent-hints.md`.
+"""The intent-hint vocabularies the standard pins at MTHDS `11.2.0` — mirrors `docs/spec/intent-hints.md`.
 
-The vocabularies pinned at `9.2.0` held every word of these but `webpage`, which `11.1.0` added.
+The value vocabularies (`intent`, `role`, `part`) are those `11.1.0` pinned, which added `webpage`
+to the ones pinned at `9.2.0`. `11.2.0` added the pipe vocabularies (`stage`, `task`, `focus`,
+`stakes`), the keys of a pipe's own `hints` table, which describe a step rather than a value.
 
 A field descriptor's `hints` slot (`mthds.protocol.input_form`) is a flat map of string to string,
 and stays one: unknown keys and unknown words ride through it untouched, as the language's
@@ -20,6 +22,14 @@ standard's intent vocabulary. Which class a site belongs to is the standard's to
 site itself, and it is narrower than a descriptor node's `kind`: a `text` node carrying
 `format: "time"` is neither text-valued nor number-valued.
 
+The keys fall into two groups that never share a site. The value keys (`VALUE_HINT_KEYS`) ride a
+concept, a structure field or an input slot, and so a descriptor node's `hints`. The pipe keys
+(`PIPE_HINT_KEYS`) ride a pipe's own `hints` table, on any concrete pipe, operator or controller,
+and apply to nothing else, as the value keys apply to nothing on a pipe: a consumer ignores a key
+on the wrong kind of site, and a validating implementation warns about it ("Applicability of the
+Pipe Keys"). No model here carries a pipe's `hints`: they ride the pipe objects of the library
+crate as authored, and this package types no crate.
+
 What each key applies to, and why it never changes a node's `kind` except for the text kinds'
 `intent` words, is the standard's to say (`docs/spec/intent-hints.md` and
 `docs/spec/input-form-descriptor.md`, "Intent Hints on a Descriptor").
@@ -32,7 +42,7 @@ from typing import Final
 
 
 class HintKey(StrEnum):
-    """The keys of the `hints` table this version defines."""
+    """The keys of the `hints` table this version defines: the value keys first, then the pipe keys."""
 
     INTENT = "intent"
     """What kind of value the site holds, beyond its type."""
@@ -40,6 +50,49 @@ class HintKey(StrEnum):
     """What part an input slot plays in the job; meaningful on a top-level field only."""
     PART = "part"
     """What part of its record a structure field is; meaningful on a nested field only."""
+    STAGE = "stage"
+    """Where the step sits in the method's arc; a pipe key."""
+    TASK = "task"
+    """What kind of work the step does; a pipe key."""
+    FOCUS = "focus"
+    """How much the step matters to a person reading the method; a pipe key."""
+    STAKES = "stakes"
+    """What a mistake at the step costs; a pipe key."""
+
+    @property
+    def is_pipe_key(self) -> bool:
+        """Whether the key rides a pipe's own `hints` table, rather than a concept's, a field's or an input slot's."""
+        match self:
+            case HintKey.STAGE | HintKey.TASK | HintKey.FOCUS | HintKey.STAKES:
+                return True
+            case HintKey.INTENT | HintKey.ROLE | HintKey.PART:
+                return False
+
+
+VALUE_HINT_KEYS: Final[tuple[HintKey, ...]] = tuple(hint_key for hint_key in HintKey if not hint_key.is_pipe_key)
+"""The keys that describe a value: they ride a concept, a structure field or an input slot, and apply to nothing on a pipe."""
+
+PIPE_HINT_KEYS: Final[tuple[HintKey, ...]] = tuple(hint_key for hint_key in HintKey if hint_key.is_pipe_key)
+"""The keys that describe a step: they ride a pipe's own `hints` table, and apply to nothing on a value site."""
+
+
+def _is_word_of(vocabulary: type[StrEnum], word: str) -> bool:
+    """Whether `word` is one of the words `vocabulary` lists, compared exactly."""
+    try:
+        vocabulary(word)
+    except ValueError:
+        return False
+    return True
+
+
+def is_value_hint_key(key: str) -> bool:
+    """Whether `key`, as a `hints` map carries it, is a key this version defines for a value site."""
+    return _is_word_of(HintKey, key) and not HintKey(key).is_pipe_key
+
+
+def is_pipe_hint_key(key: str) -> bool:
+    """Whether `key`, as a `hints` map carries it, is a key this version defines for a pipe."""
+    return _is_word_of(HintKey, key) and HintKey(key).is_pipe_key
 
 
 class IntentSiteClass(StrEnum):
@@ -164,3 +217,107 @@ class PartWord(StrEnum):
     """What supports the verdict; any field."""
     DETAIL = "detail"
     """Anything else worth showing; any field."""
+
+
+class StageWord(StrEnum):
+    """The words of the `stage` key: where the step sits in the method's arc, in the standard's order.
+
+    A consumer MAY ignore `stage` on a controller: whether it names a phase the steps of its group
+    belong to is left to a later version of the standard.
+    """
+
+    INTAKE = "intake"
+    """Takes the material in and puts it in a workable form: reading a PDF, transcribing a recording, splitting a contract into clauses."""
+    RESEARCH = "research"
+    """Brings in knowledge from outside the inputs, such as a search of the web."""
+    ANALYSIS = "analysis"
+    """Works out what the material says or means: profiling, comparing, measuring."""
+    JUDGMENT = "judgment"
+    """Reaches the answer the reader came for."""
+    DRAFTING = "drafting"
+    """Writes the content of the deliverable."""
+    DELIVERY = "delivery"
+    """Lays the deliverable out as a file, or hands it over."""
+    REVIEW = "review"
+    """Checks the work of another step."""
+    SUPPORT = "support"
+    """Assembles what other steps need: a brief, a template, a binding."""
+
+
+class TaskWord(StrEnum):
+    """The words of the `task` key: what kind of work the step does, one word per step, in the standard's order."""
+
+    EXTRACTION = "extraction"
+    """Pulls named facts out of a material."""
+    CLASSIFICATION = "classification"
+    """Sorts something into one of given kinds."""
+    SCORING = "scoring"
+    """Rates something on a scale."""
+    COMPARISON = "comparison"
+    """Holds one thing against another: a clause against a playbook, a CV against requirements."""
+    DECISION = "decision"
+    """Chooses what to do."""
+    SUMMARIZATION = "summarization"
+    """Says the material in fewer words."""
+    WRITING = "writing"
+    """Writes new text for a person to read."""
+    TRANSLATION = "translation"
+    """Says the same in another language."""
+    TRANSFORMATION = "transformation"
+    """Reshapes data without judging it."""
+    PLANNING = "planning"
+    """Lays out steps or a schedule."""
+    VERIFICATION = "verification"
+    """Checks that something is right."""
+    RANKING = "ranking"
+    """Orders a list, best first."""
+    CALCULATION = "calculation"
+    """Computes a number from others."""
+    INSPECTION = "inspection"
+    """Looks at an image or a document and says what it shows."""
+
+
+class FocusWord(StrEnum):
+    """The words of the `focus` key: how much the step matters to a person reading the method.
+
+    On a controller, `focus` applies to the group as a whole: a `minor` batch is one a reader can
+    pass over with every step it runs.
+    """
+
+    KEY = "key"
+    """A step the method exists for, which a reader looks at first."""
+    STANDARD = "standard"
+    """An ordinary step of the method, as a step with no `focus` is."""
+    MINOR = "minor"
+    """A step a reader can pass over."""
+
+
+class StakesWord(StrEnum):
+    """The words of the `stakes` key: what a mistake at the step costs.
+
+    `high` is the only word, and a step with no `stakes` states nothing about what its mistakes
+    cost. Whether a person must approve a step is an execution fact, which no `stakes` word says.
+    """
+
+    HIGH = "high"
+    """A step whose error matters most, so that a reader reviewing the method, or a run of it, knows where to look first."""
+
+
+def is_stage_word(word: str) -> bool:
+    """Whether `word` is a `stage` word this version defines; any other word is a later version's or an author's own."""
+    return _is_word_of(StageWord, word)
+
+
+def is_task_word(word: str) -> bool:
+    """Whether `word` is a `task` word this version defines; any other word is a later version's or an author's own."""
+    return _is_word_of(TaskWord, word)
+
+
+def is_focus_word(word: str) -> bool:
+    """Whether `word` is a `focus` word this version defines; any other word is a later version's or an author's own."""
+    return _is_word_of(FocusWord, word)
+
+
+def is_stakes_word(word: str) -> bool:
+    """Whether `word` is a `stakes` word this version defines; any other word is a later version's or an author's own."""
+    return _is_word_of(StakesWord, word)

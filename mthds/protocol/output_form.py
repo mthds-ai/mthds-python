@@ -53,14 +53,16 @@ touches the contract for plurality.
 ## Contract facts inside an output
 
 Every node inside an output carries the contract facts of its field exactly as under an input —
-the bounds and lengths, `pattern` and `format`, the effective `unit`, `aggregate`, `examples`, and
-an `enum` node's `options` — so a result view shows a number with a `unit` as money or a
-percentage, a column whose field declares an `aggregate` with its total, and a status by its
-option's label and tone. The output node itself is no slot, so it carries only what its concept
-states, such as the unit of a concept refining `native.Number`; facts written on input slots never
-reach it. The `part` of each field rides that field's `hints`, which is where a result view finds
-the anatomy of a record (`mthds.protocol.intent_hints.PartWord`). The node models are shared, so
-none of this needs a model of its own here.
+the bounds and lengths, `pattern` and `format`, the effective `unit`, `aggregate`, `examples`, the
+effective `file_formats` of a file node, and an `enum` node's `options` — so a result view shows a
+number with a `unit` as money or a percentage, a column whose field declares an `aggregate` with
+its total, and a status by its option's label and tone. The output node itself is no slot, so it
+carries only what its concept states: the unit of a concept refining `native.Number`, and the
+effective file formats of a file-valued concept, so a consumer can tell that a step's output is a
+Word document before any run; facts written on input slots never reach it. The `part` of each
+field rides that field's `hints`, which is where a result view finds the anatomy of a record
+(`mthds.protocol.intent_hints.PartWord`). The node models are shared, so none of this needs a
+model of its own here.
 
 ## Read with the contract, never instead of it
 

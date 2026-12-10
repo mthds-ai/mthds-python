@@ -1,4 +1,4 @@
-"""Wire models for the input-form descriptor — mirrors `docs/spec/input-form-descriptor.md` (the standard's normative page, MTHDS standard `11.1.0`).
+"""Wire models for the input-form descriptor — mirrors `docs/spec/input-form-descriptor.md` (the standard's normative page, MTHDS standard `11.2.0`).
 
     input_form : InputForm = dict[pipe_ref, PipeInputFormDescriptor]
         PipeInputFormDescriptor.fields : list[InputFormField], in authored input order
@@ -32,15 +32,18 @@ each slot's own shape — a length is a non-negative integer, `format` is one of
 formats or `time` (`ContractFormat`), `aggregate` is `sum` or `average`, `examples` is a
 non-empty list of strings and numbers — and leave the relations between facts (contradictory
 bounds, an example breaking a constraint) to the producer's validation of the method, since the
-descriptor is a presentation view and no validator of payloads. An `enum` node's `options` is the
-one exception, because its rule is a fact of the node alone: it lists one `ChoiceOption` per value
-of `choices`, in the same order, and appears only when at least one option carries a word.
+descriptor is a presentation view and no validator of payloads. Two rules are exceptions, because
+each is a fact of the node alone: an `enum` node's `options` lists one `ChoiceOption` per value of
+`choices`, in the same order, and appears only when at least one option carries a word; and a file
+node's `file_formats`, the constraint slot `11.2.0` added to the `document`, `image` and `audio`
+kinds, lists each format token once and only tokens its kind's file class takes
+(`mthds.protocol.file_formats`).
 
 Why a discriminated union rather than one model with optional per-kind slots. The page
 discriminates on `kind`, gives each kind its own additional slots (`datetime` on `date`,
 `integer`, the bounds, `unit` and `aggregate` on `number`, `choices` and `options` on `enum`,
-`fields` on `object`, `item` and `item_count` on `list`, the constraint slots on the text kinds)
-and declares every field descriptor a closed shape. One model carrying every slot as optional
+`file_formats` on the file kinds, `fields` on `object`, `item` and `item_count` on `list`, the
+constraint slots on the text kinds) and declares every field descriptor a closed shape. One model carrying every slot as optional
 could only reject members the standard never defined at all: it would let a `text` node smuggle `choices` and
 a `boolean` node carry `item_count`, and an after-validator would have to restate the page's
 whole table by hand to catch that. A union of per-kind models, each `extra="forbid"`, makes
@@ -92,12 +95,18 @@ the standard, as a minor version.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Any, Literal, Self, TypeAlias, cast
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, TypeAlias, cast
 
-from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, StrictStr, model_serializer, model_validator
+from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler, SerializerFunctionWrapHandler, StrictStr, model_serializer, model_validator
+from typing_extensions import override
 
+from mthds.protocol.file_formats import FileClass, FileFormat
 from mthds.protocol.pipe_io_contracts import PresenceMarker
 from mthds.protocol.problem.json_types import JsonInteger, JsonNumber
+
+if TYPE_CHECKING:
+    from pydantic.json_schema import JsonSchemaValue
+    from pydantic_core import CoreSchema
 
 
 class FieldKind(StrEnum):
@@ -426,31 +435,97 @@ class EnumItem(InputFormItemBase):
         return self
 
 
-class DocumentItem(InputFormItemBase):
-    """`document` — a document supplied as a file or a URL.
+class FileValuedItemBase(InputFormItemBase):
+    """The slot the file kinds (`document`, `image`, `audio`) share: the site's effective file formats.
 
-    No accept-list and no upload affordance: what the value is rides `concept_ref` and `refines`,
-    and how a renderer offers a file is the renderer's decision.
+    Not a wire shape on its own. Each file kind names the class of file it holds (`file_class`), which
+    decides the tokens its `file_formats` may list: the formats a site of that class takes
+    (`mthds.protocol.file_formats.FileClass.takes`). That rule is a fact of the node alone, like an
+    `enum` node's `options`, so it is checked here; how the list resolves along `refines` and narrows
+    is the producer's to compute.
     """
 
+    file_class: ClassVar[FileClass]
+    """The class of file a node of this kind holds."""
+
+    file_formats: Annotated[list[FileFormat], Field(min_length=1)] | None = None
+    """The site's effective file formats, as format tokens in declared order: the site's own list when it
+    declares one, whole, and otherwise its concept's, inherited along the refinement chain. On a plural
+    slot it rides the `item`. Absent when the site has none, in which case a file in any format is a
+    valid value. The accept-list a renderer may narrow its file picker to, mapping each token to its
+    media types (`mthds.protocol.file_formats.FileFormat.media_types`)."""
+
+    @model_validator(mode="after")
+    def validate_file_formats_fit_the_kind(self) -> Self:
+        """`file_formats` lists each token once, and only tokens a site of the node's file class takes."""
+        if self.file_formats is None:
+            return self
+        if len(set(self.file_formats)) != len(self.file_formats):
+            msg = f"The file formats of {self.node_label} list a token twice: {[str(token) for token in self.file_formats]!r}"
+            raise ValueError(msg)
+        foreign = [str(token) for token in self.file_formats if token.file_class not in self.file_class.takes]
+        if foreign:
+            msg = f"The file formats of {self.node_label} list {foreign!r}, which a site of the file class '{self.file_class}' does not take"
+            raise ValueError(msg)
+        return self
+
+    @classmethod
+    @override
+    def __get_pydantic_json_schema__(cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
+        """State `file_formats` in the generated schema as the parse takes it, for this node's file class.
+
+        The annotation alone would publish a nullable list of any token, repeats included, all of
+        which the parse refuses: an explicit `null` (a slot that does not apply is absent), a token
+        listed twice, and a token of a class of format the node's file class does not take. A server
+        embedding these models (FastAPI, and the OpenAPI artifact it generates) publishes this
+        schema, so it states the same rule: optional, never `null`, at least one token, each once,
+        drawn from the formats the node's file class takes, in table order.
+        """
+        json_schema = super().__get_pydantic_json_schema__(core_schema, handler)
+        model_schema = handler.resolve_ref_schema(json_schema)
+        # The schema is plain JSON data, so each token goes in as its string: an enum member would equal
+        # it but would stop a dumper that writes only plain types, such as YAML's safe one.
+        tokens: list[str] = []
+        for format_class in cls.file_class.takes:
+            tokens.extend(file_format.value for file_format in format_class.formats)
+        model_schema["properties"]["file_formats"] = {
+            "title": "File Formats",
+            "type": "array",
+            "items": {"type": "string", "enum": tokens},
+            "minItems": 1,
+            "uniqueItems": True,
+        }
+        return json_schema
+
+
+class DocumentItem(FileValuedItemBase):
+    """`document` — a document supplied as a file or a URL.
+
+    Its `file_formats` may list document formats and image formats, since a document often arrives as
+    a picture of its pages. No upload affordance: what the value is rides `concept_ref`, `refines` and
+    `file_formats`, and how a renderer offers a file is the renderer's decision.
+    """
+
+    file_class: ClassVar[FileClass] = FileClass.DOCUMENT
     kind: Literal[FieldKind.DOCUMENT] = FieldKind.DOCUMENT
 
 
-class ImageItem(InputFormItemBase):
-    """`image` — an image, which a renderer may preview."""
+class ImageItem(FileValuedItemBase):
+    """`image` — an image, which a renderer may preview. Its `file_formats` list image formats only."""
 
+    file_class: ClassVar[FileClass] = FileClass.IMAGE
     kind: Literal[FieldKind.IMAGE] = FieldKind.IMAGE
 
 
-class AudioItem(InputFormItemBase):
+class AudioItem(FileValuedItemBase):
     """`audio` — an audio recording supplied as a file or a URL, which a renderer may play.
 
-    `native.Audio`, or a concept refining it, since MTHDS standard `10.0.0`. Like `document` and
-    `image`, it carries no accept-list and no upload affordance. A `Transcript` or a
-    `TranscriptSegment` is not an `audio` node: both are `object` nodes whose fields come from the
-    pinned definitions.
+    `native.Audio`, or a concept refining it, since MTHDS standard `10.0.0`. Its `file_formats` list
+    audio formats only. A `Transcript` or a `TranscriptSegment` is not an `audio` node: both are
+    `object` nodes whose fields come from the pinned definitions.
     """
 
+    file_class: ClassVar[FileClass] = FileClass.AUDIO
     kind: Literal[FieldKind.AUDIO] = FieldKind.AUDIO
 
 
