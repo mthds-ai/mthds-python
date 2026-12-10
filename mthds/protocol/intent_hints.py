@@ -265,6 +265,8 @@ class TaskWord(StrEnum):
     """Says the same in another language."""
     TRANSFORMATION = "transformation"
     """Reshapes data without judging it."""
+    CONSOLIDATION = "consolidation"
+    """Merges several partial results into one, resolving where they overlap or conflict."""
     PLANNING = "planning"
     """Lays out steps or a schedule."""
     VERIFICATION = "verification"
