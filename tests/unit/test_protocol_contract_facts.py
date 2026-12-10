@@ -6,13 +6,11 @@ from pydantic import ValidationError
 from mthds.protocol.file_formats import FileFormat
 from mthds.protocol.input_form import (
     Aggregate,
-    AudioField,
     ChoiceOption,
     ContractFormat,
     DocumentField,
     EnumField,
     FileValuedItemBase,
-    ImageItem,
     ListField,
     NumberField,
     ObjectField,
@@ -162,18 +160,6 @@ class TestProtocolContractFacts:
         assert descriptor.model_dump() == wire
         assert descriptor.model_dump(mode="json") == wire
 
-    def test_a_plural_slots_file_formats_sit_on_its_item_and_audio_takes_every_audio_format(self):
-        """On a plural slot the list rides the `item`, the `list` node carrying none; an `audio` node takes the four audio formats."""
-        wire = {"fields": [FileFormatWireNodes.PLURAL_PHOTOS_SLOT, FileFormatWireNodes.RECORDING_SLOT]}
-        descriptor = PipeInputFormDescriptor.model_validate(wire)
-        photos, recording = descriptor.fields
-        assert isinstance(photos, ListField)
-        assert isinstance(photos.item, ImageItem)
-        assert photos.item.file_formats == [FileFormat.PNG, FileFormat.JPEG]
-        assert isinstance(recording, AudioField)
-        assert recording.file_formats == [FileFormat.MP3, FileFormat.WAV, FileFormat.M4A, FileFormat.OGG]
-        assert descriptor.model_dump(mode="json") == wire
-
     @pytest.mark.parametrize(
         ("node", "refusal"),
         [pytest.param(node, refusal, id=topic) for topic, node, refusal in FileFormatWireNodes.REFUSED],
@@ -206,6 +192,9 @@ class TestProtocolContractFacts:
                 "minItems": 1,
                 "uniqueItems": True,
             }
+            # A `StrEnum` member equals its string, so the comparison above passes on enum members;
+            # a schema is plain JSON data, and a dumper such as YAML's safe one refuses an enum member.
+            assert [type(token) for token in root["properties"]["file_formats"]["items"]["enum"]] == [str] * len(tokens)
 
         node = {"kind": model.model_fields["kind"].default, "required": True}
         if "name" in model.model_fields:

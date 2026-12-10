@@ -483,9 +483,11 @@ class FileValuedItemBase(InputFormItemBase):
         """
         json_schema = super().__get_pydantic_json_schema__(core_schema, handler)
         model_schema = handler.resolve_ref_schema(json_schema)
+        # The schema is plain JSON data, so each token goes in as its string: an enum member would equal
+        # it but would stop a dumper that writes only plain types, such as YAML's safe one.
         tokens: list[str] = []
         for format_class in cls.file_class.takes:
-            tokens.extend(format_class.formats)
+            tokens.extend(file_format.value for file_format in format_class.formats)
         model_schema["properties"]["file_formats"] = {
             "title": "File Formats",
             "type": "array",

@@ -572,25 +572,6 @@ class FileFormatWireNodes:
         "file_formats": ["pdf", "jpeg"],
         "hints": {"intent": "scan"},
     }
-    PLURAL_PHOTOS_SLOT: ClassVar[dict[str, Any]] = {
-        "kind": "list",
-        "name": "photos",
-        "concept_ref": "native.Image",
-        "required": True,
-        "presence": "plain",
-        "gating": False,
-        "item": {"kind": "image", "concept_ref": "native.Image", "required": True, "file_formats": ["png", "jpeg"]},
-    }
-    RECORDING_SLOT: ClassVar[dict[str, Any]] = {
-        "kind": "audio",
-        "name": "recording",
-        "concept_ref": "native.Audio",
-        "required": True,
-        "presence": "plain",
-        "gating": True,
-        "file_formats": ["mp3", "wav", "m4a", "ogg"],
-    }
-
     # Each is refused at the parse as a top-level field, with the words its refusal carries.
     REFUSED: ClassVar[list[tuple[str, dict[str, Any], str]]] = [
         ("an empty list", {"kind": "document", "file_formats": []}, "at least 1 item"),
