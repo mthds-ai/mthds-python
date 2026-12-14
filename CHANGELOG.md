@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **The `construct_field` site of `method.optional_unhandled` (Breaking)**: `MethodOptionalUnhandledSite` gains `CONSTRUCT_FIELD`, the site MTHDS standard `12.0.0` names when a `from` path of a PipeCompose construct reads an optional input into a required field or under `list_to_dict_keyed_by`. Code that matches exhaustively over the site must add the arm.
+
+### Changed
+
+- **Standard version `12.0.0` and core error registry `12.0.0` (Breaking)**: `MTHDS_STANDARD_VERSION` moves from `11.2.0` to `12.0.0`, so a manifest's `mthds_version` of `>=12.0.0`, as the standard's own example now reads, passes, while one capped below `12.0.0`, such as an exact `11.2.0`, `^11.0.0`, `11.*` or `>=11.2.0, <12.0.0`, no longer does, and `>=11.2.0` still does. The rules `12.0.0` adds on how a PipeCompose construct reads an optional input are the runner's to enforce, since this package validates no bundle, and the native set is still the one pinned at `10.0.0`. `CORE_ERROR_REGISTRY_VERSION` moves from `11.2.0` to `12.0.0`, with the registry vendored from the standard's `v12.0.0` tag: besides the new site, the next steps of `method.optional_unhandled` name every remedy, which are guarding the value where it is used, declaring the receiving side optional, or making the value itself no longer optional. `PROTOCOL_VERSION` stays at `2.1.0`.
+
 ## [v0.32.0] - 2026-12-10
 
 ### Added
