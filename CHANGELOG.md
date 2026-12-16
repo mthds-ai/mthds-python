@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **`pylint` in the `dev` extra**: the extra pins `pylint==4.0.9` instead of `4.0.4`, the release that fixes how it reads its stats cache from `PYLINT_HOME`.
+
 ## [v0.33.0] - 2026-12-14
 
 ### Added
