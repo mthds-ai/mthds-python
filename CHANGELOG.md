@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **The release tag names the published commit**: `publish.yml` passes `--target "$GITHUB_SHA"` to `gh release create`, so the `vX.Y.Z` tag is created on the merge commit on `main` that the run built and uploaded to PyPI, rather than on the head of the default branch, `dev`.
 - **`pylint` in the `dev` extra**: the extra pins `pylint==4.0.9` instead of `4.0.4`, the release that fixes how it reads its stats cache from `PYLINT_HOME`.
 
 ## [v0.33.0] - 2026-12-14
