@@ -138,6 +138,10 @@ jobs:
           inputs: >-
             ./dist/*.tar.gz
             ./dist/*.whl
+      # `gh release create` makes the `vX.Y.Z` tag when it does not exist yet, and without `--target`
+      # GitHub places it at the head of the repository's default branch. That branch is `dev`, not
+      # `main`, so the tag is pinned to `$GITHUB_SHA`: the merge commit on `main` whose push started
+      # this run, which every job of it checked out, built and published.
       - name: Create GitHub Release
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -153,6 +157,7 @@ jobs:
           if [ -n "$CHANGELOG_NOTES" ]; then
             gh release create "v$VERSION" \
               --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
               --title "v$VERSION$TITLE_SUFFIX" \
               --generate-notes \
               --notes "$CHANGELOG_NOTES" \
@@ -160,6 +165,7 @@ jobs:
           else
             gh release create "v$VERSION" \
               --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
               --title "v$VERSION$TITLE_SUFFIX" \
               --generate-notes \
               --notes "Release v$VERSION" \
