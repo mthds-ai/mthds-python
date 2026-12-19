@@ -113,7 +113,7 @@ class TestManifestCategories:
         assert parse_methods_toml(_manifest_declaring(f'["{category}"]')).categories == [category]
 
     @pytest.mark.parametrize(
-        ("toml_entry", "refused"),
+        ("toml_entries", "refused"),
         [
             pytest.param('"Legal"', "Legal", id="an uppercase letter"),
             pytest.param('"customer_support"', "customer_support", id="an underscore"),
@@ -132,16 +132,13 @@ class TestManifestCategories:
             pytest.param('"legal.contracts"', "legal.contracts", id="a dot"),
             pytest.param('"légal"', "légal", id="a lowercase letter outside ASCII"),
             pytest.param('"٣d"', "٣d", id="a digit outside ASCII"),
+            pytest.param('"legal", "Sales", "compliance"', "Sales", id="one bad entry among good ones"),
         ],
     )
-    def test_an_entry_breaking_the_pattern_refuses_the_manifest(self, toml_entry: str, refused: str):
+    def test_an_entry_breaking_the_pattern_refuses_the_manifest(self, toml_entries: str, refused: str):
         """A manifest holding an entry that does not match the pattern as a whole is invalid, and the refusal names the entry."""
         with pytest.raises(ManifestValidationError, match=re.escape(f"Invalid category {refused!r}")):
-            parse_methods_toml(_manifest_declaring(f"[{toml_entry}]"))
-
-    def test_one_bad_entry_among_good_ones_refuses_the_manifest(self):
-        with pytest.raises(ManifestValidationError, match=re.escape("Invalid category 'Sales'")):
-            parse_methods_toml(_manifest_declaring('["legal", "Sales", "compliance"]'))
+            parse_methods_toml(_manifest_declaring(f"[{toml_entries}]"))
 
     @pytest.mark.parametrize(
         "toml_value",
