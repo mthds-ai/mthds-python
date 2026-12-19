@@ -49,14 +49,6 @@ def _manifest_declaring(categories_toml: str) -> str:
 
 
 class TestManifestCategories:
-    def test_categories_are_read_and_written_back(self):
-        """A manifest declaring categories parses, and a rewrite carries them."""
-        manifest = parse_methods_toml(_manifest_declaring('["legal", "customer-support", "3d-printing"]'))
-        assert manifest.categories == ["legal", "customer-support", "3d-printing"]
-        output = serialize_manifest_to_toml(manifest)
-        assert 'categories = ["legal", "customer-support", "3d-printing"]' in output
-        assert parse_methods_toml(output).categories == ["legal", "customer-support", "3d-printing"]
-
     def test_the_standards_complete_example_parses(self):
         """The example the standard publishes reads as written, and this library implements the standard it asks for."""
         manifest = parse_methods_toml(STANDARD_COMPLETE_EXAMPLE)
@@ -87,10 +79,15 @@ class TestManifestCategories:
             pytest.param('["legal", "legal"]', ["legal", "legal"], id="an entry repeated"),
             pytest.param('["sales", "legal", "sales"]', ["sales", "legal", "sales"], id="an entry repeated around another"),
             pytest.param('["sales", "legal"]', ["sales", "legal"], id="entries out of alphabetical order"),
+            pytest.param(
+                '["legal", "customer-support", "3d-printing"]',
+                ["legal", "customer-support", "3d-printing"],
+                id="several entries, hyphenated and starting with a digit",
+            ),
         ],
     )
-    def test_repeats_and_order_are_accepted_and_carried_as_written(self, toml_value: str, as_written: list[str]):
-        """Repeats and order mean nothing, so nothing refuses them, and a tool rewriting the manifest leaves them as written."""
+    def test_categories_are_read_and_written_back_as_written(self, toml_value: str, as_written: list[str]):
+        """A rewrite carries the categories as declared. Repeats and order mean nothing, so nothing refuses them and they stay as written too."""
         manifest = parse_methods_toml(_manifest_declaring(toml_value))
         assert manifest.categories == as_written
         output = serialize_manifest_to_toml(manifest)
