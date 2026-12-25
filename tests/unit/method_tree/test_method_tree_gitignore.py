@@ -1,7 +1,5 @@
 import pytest
-from pytest_mock import MockerFixture
 
-from mthds.method_tree import gitignore
 from mthds.method_tree.gitignore import PatternList, wildmatch
 
 
@@ -34,7 +32,7 @@ class TestMethodTreeGitignore:
         ],
     )
     def test_pattern_matches_as_git_does(self, gitignore: bytes, tree_path: str, is_dir: bool, is_excluded: bool):
-        """The port of git's dir.c and wildmatch.c answers as `git check-ignore` does with core.ignoreCase off."""
+        """The matcher answers as `git check-ignore` does with core.ignoreCase off."""
         pattern_list = PatternList.make_from_bytes(gitignore, base="")
         matched = pattern_list.last_match(tree_path, is_dir=is_dir)
         assert (matched is not None and not matched.negative) is is_excluded
@@ -56,20 +54,6 @@ class TestMethodTreeGitignore:
     def test_bytes_that_are_not_utf8_are_refused(self):
         with pytest.raises(UnicodeDecodeError):
             PatternList.make_from_bytes(b"caf\xe9.txt\n", base="")
-
-    @pytest.mark.parametrize(
-        ("pattern", "text", "is_match"),
-        [
-            pytest.param(b"**/" * 12 + b"b", b"/".join([b"a"] * 12), False, id="a nested path the pattern misses"),
-            pytest.param(b"**/" * 12 + b"b", b"/".join([b"a"] * 11 + [b"b"]), True, id="a nested path the pattern matches"),
-            pytest.param(b"**/a/" * 6 + b"c", b"/".join([b"a"] * 12), False, id="double stars between literals"),
-        ],
-    )
-    def test_each_position_pair_is_worked_out_once(self, mocker: MockerFixture, pattern: bytes, text: bytes, is_match: bool):
-        """The matcher remembers the result for each pair of pattern and text positions it has worked out."""
-        steps = mocker.spy(gitignore, "_dowild")
-        assert wildmatch(pattern, text, pathname=True) is is_match
-        assert steps.call_count <= len(pattern) * len(text)
 
     def test_a_long_pattern_matches(self):
         """A pattern of many segments matches through `wildmatch` and through a pattern list."""

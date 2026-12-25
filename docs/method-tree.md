@@ -46,9 +46,9 @@ except EmptyMethodTreeError as exc:
 - **A `.mthds` file named alone is listed under the names the file system holds**, never the caller's spelling: on a case-insensitive file system, `Templates/Main.mthds` finds `templates/main.mthds`, and the tree path and digest are those of `templates/main.mthds`. When a directory holds several names equal to the one asked once case-folded, and none exactly, the listing is refused as a `TreeSourceError`.
 - **A symbolic link** inside the tree is refused, never followed. A link handed over that names a directory is followed to it, since that is the directory the caller meant; a `.mthds` file named alone is never followed, so a link named so is refused like any other.
 
-### Git's patterns, ported rather than borrowed
+### Git's patterns
 
-The `.gitignore` files and the `exclude` patterns are matched by a port of the pieces of git that define them, `dir.c` (how a file splits into patterns, and how a pattern is anchored, negated and given precedence) and `wildmatch.c` (the glob matcher), in `mthds/method_tree/gitignore.py`. Git matches the bytes of a path, so `?` matches one byte of a UTF-8 name rather than one character, and it takes a few shortcuts whose results a clean reimplementation does not share, such as comparing a pattern's literal prefix before globbing the rest. A gitignore library working on characters, such as `pathspec`, differs from git on those points, so this package depends on no such library. A pattern is normalized to NFC before it is matched, a `.gitignore` file is read as UTF-8 with a leading byte order mark skipped, and one whose bytes are not UTF-8 is refused as `gitignore_not_utf8`, naming its path. The glob matcher gives git's answers while remembering the result for each pair of pattern and path positions it works out, and it runs from a list of pending steps rather than the call stack.
+TODO: describe the new matcher.
 
 ### Limits
 
