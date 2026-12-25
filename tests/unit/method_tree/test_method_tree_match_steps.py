@@ -1,4 +1,6 @@
+import os
 from pathlib import Path
+from typing import IO, Any
 
 import pytest
 from pytest_mock import MockerFixture
@@ -180,13 +182,33 @@ class TestMethodTreeMatchSteps:
     def test_a_pattern_source_longer_than_the_limit_is_not_read(self, tmp_path: Path, mocker: MockerFixture, name: str):
         (tmp_path / "main.mthds").write_text('domain = "letters"\n', encoding="utf-8")
         (tmp_path / name).write_text("#" * 2_000, encoding="utf-8")
-        read_spies = [mocker.spy(Path, "read_bytes"), mocker.spy(Path, "read_text")]
+        open_spy = mocker.spy(Path, "open")
         with pytest.raises(TreeLimitError) as stopped:
             list_method_tree(tmp_path, limits=TreeLimits(max_match_steps=1_000))
         assert stopped.value.kind == TreeLimitKind.MATCH_STEPS
         assert stopped.value.reached == 2_000
-        for read_spy in read_spies:
-            read_spy.assert_not_called()
+        open_spy.assert_not_called()
+
+    @pytest.mark.parametrize("name", [".gitignore", "METHODS.toml"])
+    def test_a_pattern_source_that_grows_once_sized_is_counted_as_read(self, tmp_path: Path, mocker: MockerFixture, name: str):
+        """The limit holds for the bytes read, not for the size the file had just before."""
+        (tmp_path / "main.mthds").write_text('domain = "letters"\n', encoding="utf-8")
+        source = tmp_path / name
+        source.touch()
+        open_file = Path.open
+
+        def open_once_grown(location: Path, mode: str) -> IO[Any]:
+            if location.name == name:
+                os.truncate(location, 0)
+                with open_file(location, "ab") as stream:
+                    stream.write(b"#" * 2_000)
+            return open_file(location, mode)
+
+        mocker.patch.object(Path, "open", open_once_grown)
+        with pytest.raises(TreeLimitError) as stopped:
+            list_method_tree(tmp_path, limits=TreeLimits(max_match_steps=1_000))
+        assert stopped.value.kind == TreeLimitKind.MATCH_STEPS
+        assert stopped.value.reached == 2_000
 
     def test_a_large_ordinary_tree_takes_few_steps(self, tmp_path: Path):
         lines = [

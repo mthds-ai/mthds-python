@@ -28,6 +28,7 @@ The procedure follows `mthds/docs/spec/method-tree.md`:
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import stat
 import tomllib
@@ -66,7 +67,7 @@ from mthds.method_tree.vocabulary import ExclusionRule, TreeLimitKind, TreeRefus
 if TYPE_CHECKING:
     from pathlib import Path
 
-HASH_CHUNK_BYTES = 1 << 20
+READ_CHUNK_BYTES = 1 << 20
 
 
 class _Candidate(NamedTuple):
@@ -402,6 +403,23 @@ class _TreeWalk:
 
     # ── Reading the pattern sources ─────────────────────────────────────────
 
+    def _read_pattern_source(self, location: Path) -> bytes:
+        """A pattern source's bytes, not yet counted, refused before it is read when it is longer than the steps left.
+
+        A file that grows meanwhile is read no further than the first chunk past them.
+
+        Raises:
+            MatchStepLimitError: When the source is longer than the steps left.
+            OSError: When the file cannot be read.
+        """
+        self.step_counter.check(location.stat().st_size)
+        data = bytearray()
+        with location.open("rb") as stream:
+            while chunk := stream.read(READ_CHUNK_BYTES):
+                data += chunk
+                self.step_counter.check(len(data))
+        return bytes(data)
+
     def _with_gitignore(self, frame: _Frame) -> tuple[PatternList, ...]:
         """The pattern lists that apply to a directory's entries: its parents', and its own `.gitignore` file's when it holds one."""
         kind = kind_of_exact_name(frame.entries, GITIGNORE_NAME)
@@ -411,9 +429,7 @@ class _TreeWalk:
         gitignore_tree_path = _join(frame.tree_path, GITIGNORE_NAME)
         location = self._location(_join(frame.raw_path, GITIGNORE_NAME))
         try:
-            # A file too long for the steps left is refused before it is read.
-            self.step_counter.check(location.stat().st_size)
-            data = location.read_bytes()
+            data = self._read_pattern_source(location)
         except OSError as exc:
             msg = f"Cannot read {gitignore_tree_path!r} in the method tree at '{self.root}': {exc}"
             raise TreeSourceError(msg) from exc
@@ -431,8 +447,10 @@ class _TreeWalk:
         """The root manifest's `[package] exclude` patterns, read as git reads `core.excludesFile`, or None when it has none."""
         manifest_location = self.root / MANIFEST_NAME
         try:
-            self.step_counter.add(manifest_location.stat().st_size)
-            manifest = tomllib.loads(manifest_location.read_text(encoding="utf-8"))
+            data = self._read_pattern_source(manifest_location)
+            self.step_counter.add(len(data))
+            # Every line break is read as a line feed, as a file opened as text reads it.
+            manifest = tomllib.loads(io.StringIO(data.decode("utf-8"), newline=None).read())
         except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
             msg = f"Cannot read the exclude patterns of '{manifest_location}': {exc}"
             raise TreeSourceError(msg) from exc
@@ -565,7 +583,7 @@ def hash_file(location: Path, *, tree_path: str) -> TreeFile:
     size = 0
     try:
         with location.open("rb") as stream:
-            while chunk := stream.read(HASH_CHUNK_BYTES):
+            while chunk := stream.read(READ_CHUNK_BYTES):
                 hasher.update(chunk)
                 size += len(chunk)
     except OSError as exc:
