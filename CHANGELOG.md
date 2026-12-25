@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **An inputs template shows one example element for a `Concept[N]` slot (Breaking)**: `project_inputs_template` and `render_inputs_template` wrote the element N times, and now write it once, as they do for `Concept[]`, so a template is short whatever count a slot declares. Whoever fills the template in repeats the element, since a run takes exactly N. The `# concept: Concept[N]` comment of the compact TOML states that count, and for the other renderings it is the descriptor's `item_count`.
+
 ### Fixed
 
 - **The release tag names the published commit**: `publish.yml` passes `--target "$GITHUB_SHA"` to `gh release create`, so the `vX.Y.Z` tag is created on the merge commit on `main` that the run built and uploaded to PyPI, rather than on the head of the default branch, `dev`.

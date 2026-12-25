@@ -29,7 +29,7 @@ In TOML the compact shape carries a `# concept: …` line above each key, in io-
 
 - an `enum` takes its **first** choice, never a random one — these bytes are committed;
 - an `unknown` node renders as an empty mapping, the escape hatch's only honest value;
-- a fixed `Concept[N]` slot renders **N** elements.
+- a list renders **one** example element, whatever count it declares, so a template's size follows the method's text and never a number written in it. A runtime that holds a fixed `Concept[N]` slot to its count refuses the template until whoever fills it in has repeated the element. The `# concept: Concept[N]` comment of the compact TOML states that count; explicit TOML and JSON do not carry it, so there it is read from the descriptor's `item_count`.
 
 The natives a run may store, `native.Text`, `native.Html` and `native.JSON` and every concept refining them, need no rule of their own. Their pinned blueprints carry a stored value's `url`, `size`, `mime_type` and `preview` beside the inline `text`, `inner_html` or `json_obj`, and a pipe's input contract schema shows all of them as optional; but the descriptor leaves the stored-value fields out, because a caller supplies the value itself, so every template asks for the inline value alone. The corpus pins that in its `scaffold_stored_natives` pipe.
 
