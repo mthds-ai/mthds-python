@@ -63,6 +63,21 @@ class TestMethodTreeMatchSteps:
         assert small < large <= LINEAR_GROWTH * small
 
     @pytest.mark.parametrize(
+        ("ending", "name", "line"),
+        [
+            pytest.param("b", "b", 1, id="a last name the path ends with"),
+            pytest.param("b", "c", None, id="a last name the path does not end with"),
+            pytest.param("b*", "bc", 1, id="a last name the walk finds"),
+            pytest.param("b*", "ab", None, id="a last name the walk never finds"),
+        ],
+    )
+    def test_repeated_double_stars_take_the_steps_of_one(self, ending: str, name: str, line: int | None):
+        """As many `**/` as the path has directories cost what a single one does, in proportion to the path."""
+        small, large = (_steps_of("**/" * count + ending, ["a/" * count + name], line=line) for count in (18, 18 * GROWTH))
+        assert small == _steps_of("**/" + ending, ["a/" * 18 + name], line=line)
+        assert small < large <= LINEAR_GROWTH * small
+
+    @pytest.mark.parametrize(
         ("letter", "last", "line"),
         [
             pytest.param("a", "b", 1, id="letters the path ends with"),
@@ -124,6 +139,18 @@ class TestMethodTreeMatchSteps:
         assert stopped.value.root == tmp_path.resolve()
         assert "steps spent matching exclusion patterns" in stopped.value.message
         hash_spy.assert_not_called()
+
+    @pytest.mark.parametrize("depth", [19, 200])
+    def test_a_deep_tree_under_repeated_double_stars_takes_few_steps(self, tmp_path: Path, depth: int):
+        """Every directory on the way down is asked about, so the steps grow with the square of the depth and no faster."""
+        (tmp_path / ".gitignore").write_text("**/" * depth + "b\n", encoding="utf-8")
+        deepest = tmp_path.joinpath(*["a"] * depth)
+        deepest.mkdir(parents=True)
+        (deepest / "main.mthds").write_text("a", encoding="utf-8")
+        (deepest / "b").write_text("b", encoding="utf-8")
+        tree = list_method_tree(tmp_path, limits=TreeLimits(max_match_steps=20 * depth * depth))
+        assert tree.tree_paths == ["a/" * depth + "main.mthds"]
+        assert list(tree.excluded_files) == [".gitignore", "a/" * depth + "b"]
 
     def test_a_listing_stops_across_many_entries(self, tmp_path: Path):
         """The steps of every entry add up, directories included, across every pattern source of the tree."""
