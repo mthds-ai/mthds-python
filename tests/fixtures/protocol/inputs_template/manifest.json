@@ -198,15 +198,15 @@
         },
         {
           "pipe_ref": "input_semantics_scaffold.scaffold_nesting",
-          "shape": "explicit",
-          "path": "bookmark.content.url",
+          "shape": "compact",
+          "path": "bookmarks.0.url",
           "engine": "https://mock.invalid/url",
           "expected": "url_value"
         },
         {
-          "pipe_ref": "input_semantics_scaffold.scaffold_fixed_batch",
-          "shape": "compact",
-          "path": "bookmarks.0.url",
+          "pipe_ref": "input_semantics_scaffold.scaffold_nesting",
+          "shape": "explicit",
+          "path": "bookmark.content.url",
           "engine": "https://mock.invalid/url",
           "expected": "url_value"
         }
