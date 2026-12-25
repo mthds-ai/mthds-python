@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from time import thread_time
 from typing import IO, Any
 
 import pytest
@@ -34,6 +35,25 @@ def _steps_of(pattern: str, tree_paths: list[str], *, line: int | None) -> int:
     return counter.steps
 
 
+def _source_of_brackets(*, shift: int) -> bytes:
+    """A source of many lines, each a bracket expression of 16 members listing a set of its own, some members moved up by `shift`."""
+    lines: list[str] = []
+    for number in range(16_000):
+        members = [f"\\{chr(40 + index + shift * (number >> index & 1))}" for index in range(16)]
+        lines.append(f"[{''.join(members)}]x")
+    return "\n".join(lines).encode()
+
+
+def _reading_time(source: bytes) -> float:
+    """The processor time this thread takes to read a source, which must count one step for each byte."""
+    counter = StepCounter()
+    start = thread_time()
+    PatternList.make_from_bytes(source, base="", counter=counter)
+    elapsed = thread_time() - start
+    assert counter.steps == len(source)
+    return elapsed
+
+
 class TestMethodTreeMatchSteps:
     def test_reading_a_source_takes_a_step_for_each_byte(self):
         counter = StepCounter()
@@ -41,6 +61,28 @@ class TestMethodTreeMatchSteps:
         assert counter.steps == (1 << 20) + 1
         PatternList.make_from_entries(["*.log", "build/"], base="", counter=counter)
         assert counter.steps == (1 << 20) + 1 + len("*.log") + len("build/") + 2
+
+    @pytest.mark.parametrize(
+        ("entries", "steps"),
+        [
+            pytest.param(["é" * 100], 201, id="two bytes for each character"),
+            pytest.param(["€", "😀", "a"], 3 + 4 + 1 + 3, id="several entries of characters of several lengths"),
+            pytest.param(["é\udce9"], 2 + 1 + 1, id="a byte that is not UTF-8"),
+            pytest.param(["#\ud800"], 1 + 1 + 1, id="a comment holding a surrogate that stands for no byte"),
+        ],
+    )
+    def test_reading_entries_takes_a_step_for_each_utf8_byte_and_each_entry(self, entries: list[str], steps: int):
+        counter = StepCounter()
+        PatternList.make_from_entries(entries, base="", counter=counter)
+        assert counter.steps == steps
+
+    def test_reading_many_brackets_takes_the_same_time_whatever_they_list(self):
+        """The two sources have the same length and as many sets; each time is the best of three, and the margin is wide."""
+        sources = [_source_of_brackets(shift=shift) for shift in (30, 61)]
+        assert len(sources[0]) == len(sources[1])
+        times = [[_reading_time(source) for source in sources] for _ in range(3)]
+        reference, other = map(min, zip(*times, strict=True))
+        assert other < 4 * reference
 
     def test_a_long_pattern_refuses_a_short_path_in_the_steps_a_short_one_takes(self):
         short = _steps_of("*" + "a" * 6_250, SHORT_PATHS, line=None)

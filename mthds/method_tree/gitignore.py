@@ -174,7 +174,9 @@ class _Programs:
         # In pathname mode no set reads a `/`, so none holds it.
         self.readable = EVERY_BYTE & ~(1 << SLASH) if pathname else EVERY_BYTE
         self.sets: list[int] = [self.readable]
-        self._set_numbers: dict[int, int] = {self.readable: 0}
+        # Each set's number, keyed by the set's 32 bytes rather than by the integer, so that finding
+        # one takes the same time whatever the sets hold.
+        self._set_numbers: dict[bytes, int] = {self.readable.to_bytes(32, "little"): 0}
 
     def compile(self, glob: bytes, *, is_head_literal: bool) -> _Compiled | None:
         """Compile a glob and write its steps, or answer None and write nothing for one that can match nothing.
@@ -280,7 +282,7 @@ class _Programs:
 
     def _number_of(self, byte_set: int) -> int:
         """The number of a set, kept once however many patterns hold it."""
-        number = self._set_numbers.setdefault(byte_set, len(self.sets))
+        number = self._set_numbers.setdefault(byte_set.to_bytes(32, "little"), len(self.sets))
         if number == len(self.sets):
             self.sets.append(byte_set)
         return number
@@ -526,10 +528,11 @@ class PatternList:
 
         Raises:
             ValueError: When an entry holds a line break.
-            MatchStepLimitError: When the steps counted, one for each entry and each of its characters, pass the counter's limit.
+            MatchStepLimitError: When the steps counted, one for each entry and each of its UTF-8 bytes, pass the counter's limit.
         """
         if counter is not None:
-            counter.add(len(entries) + sum(map(len, entries)))
+            # A lone surrogate, as a file name that is not UTF-8 holds one for a byte, counts as one byte.
+            counter.add(len(entries) + sum(len(entry.encode("utf-8", errors="replace")) for entry in entries))
         check_exclude_patterns(entries)
         return cls._make_from_lines(entries, base=base)
 
