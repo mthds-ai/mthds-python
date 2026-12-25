@@ -49,14 +49,6 @@ def _manifest_declaring(categories_toml: str) -> str:
 
 
 class TestManifestCategories:
-    def test_categories_are_read_and_written_back(self):
-        """A manifest declaring categories parses, and a rewrite carries them."""
-        manifest = parse_methods_toml(_manifest_declaring('["legal", "customer-support", "3d-printing"]'))
-        assert manifest.categories == ["legal", "customer-support", "3d-printing"]
-        output = serialize_manifest_to_toml(manifest)
-        assert 'categories = ["legal", "customer-support", "3d-printing"]' in output
-        assert parse_methods_toml(output).categories == ["legal", "customer-support", "3d-printing"]
-
     def test_the_standards_complete_example_parses(self):
         """The example the standard publishes reads as written, and this library implements the standard it asks for."""
         manifest = parse_methods_toml(STANDARD_COMPLETE_EXAMPLE)
@@ -87,10 +79,15 @@ class TestManifestCategories:
             pytest.param('["legal", "legal"]', ["legal", "legal"], id="an entry repeated"),
             pytest.param('["sales", "legal", "sales"]', ["sales", "legal", "sales"], id="an entry repeated around another"),
             pytest.param('["sales", "legal"]', ["sales", "legal"], id="entries out of alphabetical order"),
+            pytest.param(
+                '["legal", "customer-support", "3d-printing"]',
+                ["legal", "customer-support", "3d-printing"],
+                id="several entries, hyphenated and starting with a digit",
+            ),
         ],
     )
-    def test_repeats_and_order_are_accepted_and_carried_as_written(self, toml_value: str, as_written: list[str]):
-        """Repeats and order mean nothing, so nothing refuses them, and a tool rewriting the manifest leaves them as written."""
+    def test_categories_are_read_and_written_back_as_written(self, toml_value: str, as_written: list[str]):
+        """A rewrite carries the categories as declared. Repeats and order mean nothing, so nothing refuses them and they stay as written too."""
         manifest = parse_methods_toml(_manifest_declaring(toml_value))
         assert manifest.categories == as_written
         output = serialize_manifest_to_toml(manifest)
@@ -113,7 +110,7 @@ class TestManifestCategories:
         assert parse_methods_toml(_manifest_declaring(f'["{category}"]')).categories == [category]
 
     @pytest.mark.parametrize(
-        ("toml_entry", "refused"),
+        ("toml_entries", "refused"),
         [
             pytest.param('"Legal"', "Legal", id="an uppercase letter"),
             pytest.param('"customer_support"', "customer_support", id="an underscore"),
@@ -132,16 +129,13 @@ class TestManifestCategories:
             pytest.param('"legal.contracts"', "legal.contracts", id="a dot"),
             pytest.param('"légal"', "légal", id="a lowercase letter outside ASCII"),
             pytest.param('"٣d"', "٣d", id="a digit outside ASCII"),
+            pytest.param('"legal", "Sales", "compliance"', "Sales", id="one bad entry among good ones"),
         ],
     )
-    def test_an_entry_breaking_the_pattern_refuses_the_manifest(self, toml_entry: str, refused: str):
+    def test_an_entry_breaking_the_pattern_refuses_the_manifest(self, toml_entries: str, refused: str):
         """A manifest holding an entry that does not match the pattern as a whole is invalid, and the refusal names the entry."""
         with pytest.raises(ManifestValidationError, match=re.escape(f"Invalid category {refused!r}")):
-            parse_methods_toml(_manifest_declaring(f"[{toml_entry}]"))
-
-    def test_one_bad_entry_among_good_ones_refuses_the_manifest(self):
-        with pytest.raises(ManifestValidationError, match=re.escape("Invalid category 'Sales'")):
-            parse_methods_toml(_manifest_declaring('["legal", "Sales", "compliance"]'))
+            parse_methods_toml(_manifest_declaring(f"[{toml_entries}]"))
 
     @pytest.mark.parametrize(
         "toml_value",

@@ -4,7 +4,8 @@ A refusal the standard defines is a `MethodTreeRefusedError` carrying a `TreeRef
 `code` is the stable contract a consumer branches on; the message is presentation. A tree listed
 from a directory and refused as empty is an `EmptyMethodTreeError`, which also carries what the
 listing kept out. A listing that stops at a caller's limit is a `TreeLimitError`, and a source that
-cannot be listed at all, such as a path that does not exist, is a `TreeSourceError`.
+cannot be listed at all, such as a path that does not exist, is a `TreeSourceError`. A pattern list
+asked on its own, outside a listing, stops at its counter's limit with a `MatchStepLimitError`.
 """
 
 from __future__ import annotations
@@ -89,6 +90,15 @@ class TreeLimitError(MethodTreeError):
     def __init__(self, message: str, *, root: Path, kind: TreeLimitKind, limit: int, reached: int) -> None:
         self.root = root
         self.kind = kind
+        self.limit = limit
+        self.reached = reached
+        super().__init__(message)
+
+
+class MatchStepLimitError(MethodTreeError):
+    """Pattern matching that stopped once the steps its counter counted passed the counter's limit; a listing raises it as a `TreeLimitError`."""
+
+    def __init__(self, message: str, *, limit: int, reached: int) -> None:
         self.limit = limit
         self.reached = reached
         super().__init__(message)

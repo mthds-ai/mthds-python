@@ -99,12 +99,6 @@
       "trinket": {
         "label": "label_value"
       }
-    },
-    {
-      "name": "name_value",
-      "trinket": {
-        "label": "label_value"
-      }
     }
   ],
   "forced": "text_value"

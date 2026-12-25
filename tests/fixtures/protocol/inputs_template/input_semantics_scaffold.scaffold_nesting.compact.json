@@ -22,5 +22,13 @@
       "label": "label_value",
       "shelf_note": "shelf_note_value"
     }
-  }
+  },
+  "bookmarks": [
+    {
+      "url": "url_value",
+      "homepage_url": "homepage_url_value",
+      "label": "label_value",
+      "shelf_note": "shelf_note_value"
+    }
+  ]
 }

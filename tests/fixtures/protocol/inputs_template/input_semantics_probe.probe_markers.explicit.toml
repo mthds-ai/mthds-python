@@ -97,12 +97,6 @@ name = "name_value"
 [two.content.trinket]
 label = "label_value"
 
-[[two.content]]
-name = "name_value"
-
-[two.content.trinket]
-label = "label_value"
-
 [forced]
 concept = "native.Text"
 
