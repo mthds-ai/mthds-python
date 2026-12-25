@@ -35,6 +35,12 @@ class TreeLimits(BaseModel):
     The standard bounds a tree path's length and nothing else: a file's size, a tree's file count
     and its total size are each implementation's own policy (`mthds/docs/spec/method-tree.md`,
     "Limits"). A limit left as None is not checked.
+
+    `max_match_steps` bounds the work of reading the tree's `.gitignore` files and its manifest's
+    `[package] exclude` patterns and of matching them against every entry visited, directories
+    included. It is counted in steps, never by the clock, so the same tree always takes the same
+    number: a step is one byte of a pattern source read, one byte of a path asked about, one
+    pattern looked at, or one position of a pattern examined.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -42,6 +48,7 @@ class TreeLimits(BaseModel):
     max_files: int | None = Field(default=None, ge=1)
     max_total_bytes: int | None = Field(default=None, ge=0)
     max_file_bytes: int | None = Field(default=None, ge=0)
+    max_match_steps: int | None = Field(default=None, ge=1)
 
 
 class MethodTree(BaseModel):
