@@ -1,6 +1,8 @@
+import os
+
 import pytest
 
-from mthds.method_tree.gitignore import PatternList, wildmatch
+from mthds.method_tree.gitignore import GitPattern, PatternList, check_exclude_patterns, wildmatch
 
 
 class TestMethodTreeGitignore:
@@ -54,6 +56,60 @@ class TestMethodTreeGitignore:
     def test_bytes_that_are_not_utf8_are_refused(self):
         with pytest.raises(UnicodeDecodeError):
             PatternList.make_from_bytes(b"caf\xe9.txt\n", base="")
+
+    @pytest.mark.parametrize(
+        ("pattern", "text", "pathname", "is_match"),
+        [
+            pytest.param(b"*", b"a/b", True, False, id="a star stops at a slash"),
+            pytest.param(b"*", b"a/b", False, True, id="a star crosses a slash when it is an ordinary byte"),
+            pytest.param(b"a/**/b", b"a/b", True, True, id="a double star matches no directory"),
+            pytest.param(b"a/**/b", b"a/b", False, False, id="a double star is a star when a slash is an ordinary byte"),
+            pytest.param(b"[a-c]x", b"bx", True, True, id="a range"),
+            pytest.param(b"?", b"/", True, False, id="a question mark does not match a slash"),
+            pytest.param(b"?", b"/", False, True, id="a question mark matches a slash when it is an ordinary byte"),
+            pytest.param(b"[!a]", b"/", True, False, id="a negated set does not match a slash"),
+            pytest.param(b"[!a]", b"/", False, True, id="a negated set matches a slash when it is an ordinary byte"),
+            pytest.param(b"*a*a*", b"aaaa", False, True, id="stars that can each take the same bytes"),
+            pytest.param(b"a*b*c", b"aXbYc", True, True, id="stars that each take a byte"),
+            pytest.param(b"a*b*c", b"abbbc", True, True, id="a star that takes what the next literal names"),
+            pytest.param(b"a*b*c", b"a/b/c", True, False, id="stars that would have to cross slashes"),
+            pytest.param(b"", b"", True, True, id="nothing matches nothing"),
+            pytest.param(b"*", b"", True, True, id="a star matches nothing"),
+        ],
+    )
+    def test_wildmatch_reads_a_slash_as_it_is_told(self, pattern: bytes, text: bytes, pathname: bool, is_match: bool):
+        assert wildmatch(pattern, text, pathname=pathname) is is_match
+
+    def test_no_path_outside_the_base_is_judged(self):
+        pattern_list = PatternList.make_from_entries(["*"], base="src")
+        assert pattern_list.last_match("src/a", is_dir=False) == GitPattern(negative=False, line=1)
+        for tree_path in ["lib/a", "srcx/a", "src", "src/"]:
+            assert pattern_list.last_match(tree_path, is_dir=False) is None
+
+    @pytest.mark.parametrize(
+        ("entries", "tree_path", "expected"),
+        [
+            pytest.param(["a", "!a", "a"], "a", GitPattern(negative=False, line=3), id="a line repeated after its negation"),
+            pytest.param(["a", "a", "!a"], "a", GitPattern(negative=True, line=3), id="a negation after a line repeated"),
+            pytest.param(["/a", "a"], "x/a", GitPattern(negative=False, line=2), id="the same name anchored and not"),
+        ],
+    )
+    def test_the_later_of_two_equal_lines_decides(self, entries: list[str], tree_path: str, expected: GitPattern):
+        assert PatternList.make_from_entries(entries, base="").last_match(tree_path, is_dir=False) == expected
+
+    def test_a_name_that_is_not_utf8_is_matched_byte_for_byte(self):
+        """A file name the file system holds in no valid UTF-8 reaches the matcher with its bytes as lone surrogates."""
+        name = os.fsdecode(b"caf\xe9.txt")
+        assert PatternList.make_from_entries(["caf?.txt"], base="").last_match(name, is_dir=False) is not None
+        assert PatternList.make_from_entries(["caf??.txt"], base="").last_match(name, is_dir=False) is None
+
+    def test_an_entry_holding_a_line_break_is_named(self):
+        check_exclude_patterns(["a", "b"])
+        with pytest.raises(ValueError, match="holds a line break") as refused:
+            PatternList.make_from_entries(["a", "b\nc", "d\re"], base="")
+        assert str(refused.value) == "The exclude pattern 'b\\nc' at index 1 holds a line break; each entry is one pattern of one line."
+        with pytest.raises(ValueError, match="at index 0"):
+            check_exclude_patterns(["a\rb"])
 
     def test_a_long_pattern_matches(self):
         """A pattern of many segments matches through `wildmatch` and through a pattern list."""
