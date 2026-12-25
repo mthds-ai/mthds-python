@@ -328,18 +328,6 @@ def _leaf_placeholder(*, node: InputFormItem, name: str) -> Any:
             raise ValueError(msg)
 
 
-def _item_repetitions(*, item_count: int | None) -> int:
-    """How many elements a list renders: its declared count, or one example for a variable list.
-
-    Each repetition is projected afresh at the three sites that call this, never one value repeated:
-    the elements of a fixed `Concept[N]` slot are identical in content and must be distinct objects,
-    or filling the first entry of the returned `dict` fills every other one with it.
-    """
-    if item_count is None:
-        return 1
-    return item_count
-
-
 def project_value(*, node: InputFormItem, name: str) -> Any:
     """The value one descriptor node takes inside a content mapping.
 
@@ -364,7 +352,7 @@ def project_value(*, node: InputFormItem, name: str) -> Any:
         case FieldKind.OBJECT:
             return {member.name: project_value(node=member, name=member.name) for member in node.fields}
         case FieldKind.LIST:
-            return [project_value(node=node.item, name=f"{name}_item") for _ in range(_item_repetitions(item_count=node.item_count))]
+            return [project_value(node=node.item, name=f"{name}_item")]
         case FieldKind.UNKNOWN:
             return {}
 
@@ -376,7 +364,7 @@ def _slot_content(*, node: InputFormItem, name: str) -> Any:
         return {content_key: _leaf_placeholder(node=node, name=content_key)}
     match node.kind:
         case FieldKind.LIST:
-            return [_slot_content(node=node.item, name=f"{name}_item") for _ in range(_item_repetitions(item_count=node.item_count))]
+            return [_slot_content(node=node.item, name=f"{name}_item")]
         case (
             FieldKind.OBJECT
             | FieldKind.UNKNOWN
@@ -425,7 +413,7 @@ def _compact_slot(*, field: InputFormField) -> Any:
         return {ENVELOPE_CONCEPT_KEY: field.concept_ref, ENVELOPE_CONTENT_KEY: _slot_content(node=field, name=field.name)}
     match field.kind:
         case FieldKind.LIST:
-            return [_compact_value(node=field.item, name=f"{field.name}_item") for _ in range(_item_repetitions(item_count=field.item_count))]
+            return [_compact_value(node=field.item, name=f"{field.name}_item")]
         case (
             FieldKind.OBJECT
             | FieldKind.UNKNOWN

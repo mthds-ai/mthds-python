@@ -869,7 +869,7 @@ class SlotSignatureCases:
             "input_semantics.Thing[]",
         ),
         (
-            "a fixed-count list states its count, which is the count the projection renders",
+            "a fixed-count list states its count",
             ListField(
                 name="two",
                 concept_ref="input_semantics.Thing",
@@ -1045,7 +1045,7 @@ class CompactSlotCases:
         required=True,
         presence=PresenceMarker.PLAIN,
         gating=True,
-        item_count=2,
+        item_count=1000,
         item=ObjectItem(concept_ref="probe.Gadget", required=True, fields=[TextField(name="label", required=True)]),
     )
 

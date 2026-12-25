@@ -91,17 +91,13 @@ class TestInputsTemplateRendering:
         assert project_inputs_template(descriptor=PipeInputFormDescriptor(fields=[field]), explicit=False)[field.name] == compact, topic
 
     @pytest.mark.parametrize("explicit", [False, True])
-    def test_each_element_of_a_fixed_count_slot_is_its_own_value(self, explicit: bool) -> None:
-        # A `Concept[N]` slot renders N elements that are identical in content, and a template is a
-        # thing somebody fills IN: were they one repeated object, typing into the first entry of the
-        # returned mapping would type into every other one.
+    def test_a_fixed_count_slot_shows_one_example_element(self, explicit: bool) -> None:
+        # A list shows one element whatever count it declares, so a template's size follows the
+        # method's text and never the number written in it. The slot's signature states the count.
         template = project_inputs_template(descriptor=PipeInputFormDescriptor(fields=[CompactSlotCases.FIXED_COUNT_SLOT]), explicit=explicit)
         slot: Any = template[CompactSlotCases.FIXED_COUNT_SLOT.name]
         elements: list[dict[str, Any]] = slot[ENVELOPE_CONTENT_KEY] if explicit else slot
-        assert elements[0] == elements[1]
-        assert elements[0] is not elements[1]
-        elements[0]["label"] = "filled in by the caller"
-        assert elements[1]["label"] != elements[0]["label"]
+        assert elements == [{"label": "label_value"}]
 
     def test_an_audio_slot_projects_as_a_file_leaf(self) -> None:
         # The shared corpus captures a native `Audio` slot, single and in a list, beside a
