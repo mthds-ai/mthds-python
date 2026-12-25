@@ -97,7 +97,17 @@ class TestInputsTemplateRendering:
         template = project_inputs_template(descriptor=PipeInputFormDescriptor(fields=[CompactSlotCases.FIXED_COUNT_SLOT]), explicit=explicit)
         slot: Any = template[CompactSlotCases.FIXED_COUNT_SLOT.name]
         elements: list[dict[str, Any]] = slot[ENVELOPE_CONTENT_KEY] if explicit else slot
+        assert len(elements) == 1
         assert elements == [{"label": "label_value"}]
+
+    @pytest.mark.parametrize("explicit", [False, True])
+    def test_a_fixed_count_list_inside_a_structure_shows_one_example_element(self, explicit: bool) -> None:
+        # The same rule below the top level, where a list is a field of the slot's own structure.
+        template = project_inputs_template(descriptor=PipeInputFormDescriptor(fields=[CompactSlotCases.NESTED_FIXED_COUNT_SLOT]), explicit=explicit)
+        slot: Any = template[CompactSlotCases.NESTED_FIXED_COUNT_SLOT.name]
+        content: dict[str, Any] = slot[ENVELOPE_CONTENT_KEY] if explicit else slot
+        assert len(content["tags"]) == 1
+        assert content == {"tags": ["tags_item_value"]}
 
     def test_an_audio_slot_projects_as_a_file_leaf(self) -> None:
         # The shared corpus captures a native `Audio` slot, single and in a list, beside a

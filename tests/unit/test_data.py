@@ -1045,8 +1045,16 @@ class CompactSlotCases:
         required=True,
         presence=PresenceMarker.PLAIN,
         gating=True,
-        item_count=1000,
+        item_count=1_000_000,
         item=ObjectItem(concept_ref="probe.Gadget", required=True, fields=[TextField(name="label", required=True)]),
+    )
+    NESTED_FIXED_COUNT_SLOT: ClassVar[ObjectField] = ObjectField(
+        name="gadget",
+        concept_ref="probe.Gadget",
+        required=True,
+        presence=PresenceMarker.PLAIN,
+        gating=True,
+        fields=[ListField(name="tags", required=True, item_count=1_000_000, item=TextItem(required=True))],
     )
 
 

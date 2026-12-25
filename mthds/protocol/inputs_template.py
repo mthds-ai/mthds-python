@@ -27,10 +27,13 @@ Two shapes, and the difference is what the runtime's own input shaper can take b
   not run is not a template.
 - **explicit** — every slot keeps the ceremonial `{concept, content}` envelope, whatever it holds.
 
-Three rules are this projection's own, because the descriptor states facts the engine reads
-elsewhere: an `enum` takes its first choice (the engine picks at random, which no committed template
-could carry), an `unknown` node renders as an empty mapping — the escape hatch's only honest value —
-and a fixed `Concept[N]` slot renders `N` elements rather than one.
+Two rules are this projection's own, because the descriptor states facts the engine reads elsewhere:
+an `enum` takes its first choice (the engine picks at random, which no committed template could
+carry), and an `unknown` node renders as an empty mapping — the escape hatch's only honest value.
+
+A list renders one example element whatever count it declares, as the engine's own template does, so
+a template's size follows the method's text and never a number written in it. The `# concept:
+Concept[N]` comment of the TOML shape states the count.
 
 Every match over `FieldKind` here is exhaustive and carries no default arm, deliberately: a kind
 added to the standard breaks this module where the rule for it has to be written, rather than
