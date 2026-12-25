@@ -9,7 +9,7 @@
 
 ### Changed
 
-- **The `.gitignore` matcher is a new implementation (Breaking)**: `mthds.method_tree.gitignore` is a port of the `mthds` JavaScript package's matcher, written from git's manual pages and checked against `git check-ignore`. Reading a pattern costs time in proportion to its length, and asking it about a path never more than the product of the two lengths, and about their sum for ordinary patterns. A `PatternList` is built by `PatternList.make_from_bytes` or `PatternList.make_from_entries`, its constructor taking `base` alone, and a `GitPattern` holds `negative` and `line` and nothing else. `parse_pattern`, `parse_pattern_lines`, `EXCLUDE_LINE_BREAKS` and `UTF8_BOM` are gone from the module.
+- **The `.gitignore` matcher is a new implementation (Breaking)**: `mthds.method_tree.gitignore` is a port of a clean-room TypeScript matcher, written from git's manual pages and checked against `git check-ignore`. Reading a pattern costs time in proportion to its length, and asking it about a path never more than the product of the two lengths, and about their sum for ordinary patterns. A `PatternList` is built by `PatternList.make_from_bytes` or `PatternList.make_from_entries`, its constructor taking `base` alone, and a `GitPattern` holds `negative` and `line` and nothing else. `parse_pattern`, `parse_pattern_lines`, `EXCLUDE_LINE_BREAKS` and `UTF8_BOM` are gone from the module.
 
 ### Fixed
 
