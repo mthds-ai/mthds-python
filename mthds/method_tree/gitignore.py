@@ -3,9 +3,9 @@ r"""The exclusion patterns of a method tree, with git's pattern semantics.
 Reads a `.gitignore` file, or the manifest's `[package] exclude` entries, into a list of patterns,
 and says which pattern of the list decides one path.
 
-This is a Python port of the clean-room matcher of the `mthds` JavaScript package, which was
-written from git's user documentation, the manual pages gitignore(5) and git-check-ignore(1), and
-from the answers measured on the installed `git` program.
+This is a Python port of a clean-room TypeScript matcher, which was written from git's user
+documentation, the manual pages gitignore(5) and git-check-ignore(1), and from the answers measured
+on the installed `git` program.
 
 A pattern is compiled into steps over UTF-8 bytes: a byte that must appear, a reference to a set
 of bytes, one of two kinds of run, or a fork that reads nothing. A set is one integer holding a bit
