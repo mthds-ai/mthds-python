@@ -105,6 +105,7 @@ class TreeLimitKind(StrEnum):
     FILE_COUNT = "file_count"
     TOTAL_BYTES = "total_bytes"
     FILE_BYTES = "file_bytes"
+    MATCH_STEPS = "match_steps"
 
     @property
     def description(self) -> str:
@@ -116,3 +117,5 @@ class TreeLimitKind(StrEnum):
                 return "bytes in all"
             case TreeLimitKind.FILE_BYTES:
                 return "bytes in one file"
+            case TreeLimitKind.MATCH_STEPS:
+                return "steps spent matching exclusion patterns"

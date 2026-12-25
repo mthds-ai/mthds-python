@@ -18,7 +18,8 @@ The procedure follows `mthds/docs/spec/method-tree.md`:
    file included. Only then is a kept entry refused when it is a symbolic link or another entry
    that is neither a regular file nor a directory, or when its path is not a tree path.
 3. **Stop at the caller's limits while walking**, counting files and summing their sizes from
-   `stat`, before any file is hashed.
+   `stat`, before any file is hashed. The work of reading the patterns and matching them is counted
+   too, in steps, one count for every pattern source of the listing.
 4. **Refuse what the whole listing shows**: two spellings of one name equal in NFC, paths that
    collide once case-folded, a lone file the rule keeps out of its own tree, an empty tree.
 5. **Hash every file** and compute the tree digest.
@@ -49,8 +50,15 @@ from mthds.method_tree.discovery import (
     on_disk_name,
     read_directory,
 )
-from mthds.method_tree.exceptions import EmptyMethodTreeError, MethodTreeRefusedError, TreeLimitError, TreeRefusal, TreeSourceError
-from mthds.method_tree.gitignore import PatternList
+from mthds.method_tree.exceptions import (
+    EmptyMethodTreeError,
+    MatchStepLimitError,
+    MethodTreeRefusedError,
+    TreeLimitError,
+    TreeRefusal,
+    TreeSourceError,
+)
+from mthds.method_tree.gitignore import PatternList, StepCounter
 from mthds.method_tree.models import MethodTree, TreeExclusion, TreeFile, TreeLimits
 from mthds.method_tree.tree_path import directories_of, nfc, refuse_path_collisions, sorted_tree_paths, tree_path_sort_key, tree_path_violation
 from mthds.method_tree.vocabulary import ExclusionRule, TreeLimitKind, TreeRefusalCode
@@ -205,18 +213,19 @@ class _LimitCounter:
         self.file_count += 1
         self.total_bytes += size
         if self.limits.max_file_bytes is not None and size > self.limits.max_file_bytes:
-            self._stop(kind=TreeLimitKind.FILE_BYTES, limit=self.limits.max_file_bytes, reached=size)
+            raise self.limit_error(kind=TreeLimitKind.FILE_BYTES, limit=self.limits.max_file_bytes, reached=size)
         if self.limits.max_files is not None and self.file_count > self.limits.max_files:
-            self._stop(kind=TreeLimitKind.FILE_COUNT, limit=self.limits.max_files, reached=self.file_count)
+            raise self.limit_error(kind=TreeLimitKind.FILE_COUNT, limit=self.limits.max_files, reached=self.file_count)
         if self.limits.max_total_bytes is not None and self.total_bytes > self.limits.max_total_bytes:
-            self._stop(kind=TreeLimitKind.TOTAL_BYTES, limit=self.limits.max_total_bytes, reached=self.total_bytes)
+            raise self.limit_error(kind=TreeLimitKind.TOTAL_BYTES, limit=self.limits.max_total_bytes, reached=self.total_bytes)
 
-    def _stop(self, *, kind: TreeLimitKind, limit: int, reached: int) -> None:
+    def limit_error(self, *, kind: TreeLimitKind, limit: int, reached: int) -> TreeLimitError:
+        """The error a listing stops with, saying which limit it passed and how far it went."""
         msg = (
             f"Stopped listing the method tree at '{self.root}' after reaching {reached} {kind.description}, "
             f"past the limit of {limit} {kind.description}. Check that this is the directory you meant to hand over."
         )
-        raise TreeLimitError(msg, root=self.root, kind=kind, limit=limit, reached=reached)
+        return TreeLimitError(msg, root=self.root, kind=kind, limit=limit, reached=reached)
 
 
 class _TreeWalk:
@@ -225,6 +234,8 @@ class _TreeWalk:
     def __init__(self, *, root: Path, limits: TreeLimits) -> None:
         self.root = root
         self.counter = _LimitCounter(root=root, limits=limits)
+        # Shared by every `.gitignore` file and the manifest's patterns: the limit is the listing's.
+        self.step_counter = StepCounter(limit=limits.max_match_steps)
         self.candidates: list[_Candidate] = []
         self.spellings: dict[str, set[str]] = {}
         self.excluded_files: dict[str, TreeExclusion] = {}
@@ -240,9 +251,12 @@ class _TreeWalk:
             # environment holds an empty tree.
             root_exclusion = TreeExclusion(rule=ExclusionRule.VIRTUAL_ENVIRONMENT, directory=".")
         else:
-            if holds_manifest(root_entries):
-                self.manifest_patterns = self._read_manifest_patterns()
-            self._walk(_Frame(tree_path="", raw_path="", entries=root_entries, pattern_lists=()))
+            try:
+                if holds_manifest(root_entries):
+                    self.manifest_patterns = self._read_manifest_patterns()
+                self._walk(_Frame(tree_path="", raw_path="", entries=root_entries, pattern_lists=()))
+            except MatchStepLimitError as exc:
+                raise self.counter.limit_error(kind=TreeLimitKind.MATCH_STEPS, limit=exc.limit, reached=exc.reached) from exc
         self._refuse_normalization_collisions()
         member_paths = [candidate.tree_path for candidate in self.candidates]
         refuse_path_collisions(member_paths, what=f"The method tree at '{self.root}'")
@@ -377,11 +391,11 @@ class _TreeWalk:
     def _judge_patterns(self, tree_path: str, *, is_dir: bool, pattern_lists: tuple[PatternList, ...]) -> TreeExclusion | None:
         """The patterns' verdict as git gives it: the deepest `.gitignore` file with a matching pattern decides, then the manifest's."""
         for pattern_list in reversed(pattern_lists):
-            matched = pattern_list.last_match(tree_path, is_dir=is_dir)
+            matched = pattern_list.last_match(tree_path, is_dir=is_dir, counter=self.step_counter)
             if matched is not None:
                 return None if matched.negative else TreeExclusion(rule=ExclusionRule.GITIGNORE)
         if self.manifest_patterns is not None:
-            matched = self.manifest_patterns.last_match(tree_path, is_dir=is_dir)
+            matched = self.manifest_patterns.last_match(tree_path, is_dir=is_dir, counter=self.step_counter)
             if matched is not None and not matched.negative:
                 return TreeExclusion(rule=ExclusionRule.PACKAGE_EXCLUDE)
         return None
@@ -397,12 +411,14 @@ class _TreeWalk:
         gitignore_tree_path = _join(frame.tree_path, GITIGNORE_NAME)
         location = self._location(_join(frame.raw_path, GITIGNORE_NAME))
         try:
+            # A file too long for the steps left is refused before it is read.
+            self.step_counter.check(location.stat().st_size)
             data = location.read_bytes()
         except OSError as exc:
             msg = f"Cannot read {gitignore_tree_path!r} in the method tree at '{self.root}': {exc}"
             raise TreeSourceError(msg) from exc
         try:
-            pattern_list = PatternList.make_from_bytes(data, base=frame.tree_path)
+            pattern_list = PatternList.make_from_bytes(data, base=frame.tree_path, counter=self.step_counter)
         except UnicodeDecodeError as exc:
             msg = (
                 f"The file {gitignore_tree_path!r} in the method tree at '{self.root}' is not UTF-8, so its patterns cannot be read. "
@@ -415,6 +431,7 @@ class _TreeWalk:
         """The root manifest's `[package] exclude` patterns, read as git reads `core.excludesFile`, or None when it has none."""
         manifest_location = self.root / MANIFEST_NAME
         try:
+            self.step_counter.add(manifest_location.stat().st_size)
             manifest = tomllib.loads(manifest_location.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
             msg = f"Cannot read the exclude patterns of '{manifest_location}': {exc}"
@@ -435,7 +452,7 @@ class _TreeWalk:
                 raise TreeSourceError(msg)
             patterns.append(pattern)
         try:
-            return PatternList.make_from_entries(patterns, base="")
+            return PatternList.make_from_entries(patterns, base="", counter=self.step_counter)
         except ValueError as exc:
             msg = f"Cannot read the [package] exclude field of '{manifest_location}': {exc}"
             raise TreeSourceError(msg) from exc

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- **A limit on the work of the exclusion patterns (Breaking)**: `TreeLimits` gains `max_match_steps`, which bounds the steps a listing spends reading its `.gitignore` files and `[package] exclude` patterns and matching them against every entry visited, directories included. Steps are counted, never timed, so a tree takes the same number on every machine. A listing that passes the limit, even in the middle of one match, raises `TreeLimitError` with the new kind `TreeLimitKind.MATCH_STEPS` (`match_steps`). Left at `None`, the default, nothing is limited. Code that matches exhaustively over `TreeLimitKind` must add the arm.
+- **`StepCounter`**: `PatternList.make_from_bytes`, `PatternList.make_from_entries`, `PatternList.last_match` and `wildmatch` take an optional `counter`, which counts the steps they take and, given a limit, stops them with `MatchStepLimitError`.
+
+### Changed
+
+- **The `.gitignore` matcher is a new implementation**: `mthds.method_tree.gitignore` is a port of the `mthds` JavaScript package's matcher, written from git's manual pages and checked against `git check-ignore`. Reading a pattern costs time in proportion to its length, and asking it about a path never more than the product of the two lengths, and about their sum for ordinary patterns. A `GitPattern` holds `negative` and `line`.
+
 ### Fixed
 
 - **The release tag names the published commit**: `publish.yml` passes `--target "$GITHUB_SHA"` to `gh release create`, so the `vX.Y.Z` tag is created on the merge commit on `main` that the run built and uploaded to PyPI, rather than on the head of the default branch, `dev`.

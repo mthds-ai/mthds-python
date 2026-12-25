@@ -48,11 +48,26 @@ except EmptyMethodTreeError as exc:
 
 ### Git's patterns
 
-TODO: describe the new matcher.
+`mthds.method_tree.gitignore` reads a `.gitignore` file, or the manifest's `[package] exclude` entries, into a `PatternList`, and `PatternList.last_match(tree_path, is_dir=…)` answers with the last pattern of that list matching the path, as a `GitPattern` saying whether it is a negation and which line it stands on, or with None. The lister asks the lists in turn, the deepest `.gitignore` file first and the manifest's patterns last, and the first one with an answer decides. A list never changes once built, so several threads may ask it questions at once.
+
+The matcher is this package's own: a port of the matcher of the `mthds` JavaScript package, written from git's manual pages and from the answers of the `git` program, with no ignore-file library behind it. The unit tests hold it to `git check-ignore`, with `core.ignoreCase` off, over a set of pattern files that meet every arm of the syntax. What it settles where the manual pages are brief:
+
+- **Patterns match bytes.** A pattern is normalized to NFC, as the tree paths are, and then matched against a path's UTF-8 bytes, letter case included, so `?` matches one byte: `caf??.txt` matches `café.txt` and `caf?.txt` does not. A file name that is not valid UTF-8 is matched on its own bytes.
+- **A line is read as git reads it.** One leading byte order mark is skipped, a carriage return before the line feed is dropped, a NUL ends the pattern, and trailing spaces are dropped unless a backslash escapes the first one. An entry of `[package] exclude` is one line, so an entry holding a line break is refused.
+- **A pattern that can match nothing is passed over**: one with a bracket expression that never closes, an unknown character class such as `[[:word:]]`, or a lone backslash at its end.
+- **A `**` right after the literal text that opens a pattern crosses directories**, so `a/foo**/x` matches `a/fooz/y/x`. Git's versions differ on this one case: 2.43.0 answers the same, and 2.54.0 reads such a `**` as a `*`, which stays within one directory.
+
+Reading a pattern source takes time in proportion to its length. Asking one pattern about one path takes time in proportion to the two lengths added together for ordinary patterns, and at most to their product, reached by two shapes only: a `*` followed by a long stretch of `?` and then by another `*`, and a `**` followed by many segments.
 
 ### Limits
 
-The standard bounds a tree path's length and nothing else, so a file's size, a tree's file count and its total size are the caller's policy. `TreeLimits(max_files=…, max_total_bytes=…, max_file_bytes=…)` makes the walk count files and sum their sizes from `stat` as it goes and stop at the first limit passed, before any file is hashed, raising `TreeLimitError` with the root, the limit and the count reached. A directory handed over by mistake is refused in moments rather than read in full.
+The standard bounds a tree path's length and nothing else, so a file's size, a tree's file count and its total size are the caller's policy. `TreeLimits(max_files=…, max_total_bytes=…, max_file_bytes=…, max_match_steps=…)` sets it, and a limit left out is not checked. The first three make the walk count files and sum their sizes from `stat` as it goes and stop at the first limit passed, before any file is hashed, raising `TreeLimitError` with the root, the limit and the count reached. A directory handed over by mistake is refused in moments rather than read in full.
+
+`max_match_steps` bounds the work of the exclusion patterns, which the other limits do not see: they count the files a tree keeps, while the patterns are read from files outside it and asked about every entry visited, directories included. The work is counted in steps, never by the clock, so the same tree always takes the same number on every machine. A step is one byte of a `.gitignore` file, of the manifest or of one of its `exclude` entries read, one byte of a path asked about, one pattern looked at, or one position of a pattern examined. One count serves the whole listing, every `.gitignore` file and the manifest's patterns together. The listing stops as soon as the count passes the limit, in the middle of one long match if need be, and a pattern source longer than the steps left is not read at all. It raises `TreeLimitError` with the kind `TreeLimitKind.MATCH_STEPS`.
+
+An ordinary tree takes about one step for each entry and pattern, plus the bytes of each path: a tree of 10,000 files under a `.gitignore` file of 200 lines takes about 7 million steps, and one of a few hundred files under a short one takes some tens of thousands. A million steps take from 0.05 to 0.4 seconds on a recent server, so a limit in the tens of millions leaves ordinary trees alone and holds the matching to some seconds.
+
+A caller that asks a `PatternList` itself, outside a listing, may pass a `StepCounter(limit=…)` as `counter` to `make_from_bytes`, `make_from_entries` and `last_match`; past its limit they raise `MatchStepLimitError`.
 
 ## The tree digest
 
