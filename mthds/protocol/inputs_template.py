@@ -27,10 +27,15 @@ Two shapes, and the difference is what the runtime's own input shaper can take b
   not run is not a template.
 - **explicit** — every slot keeps the ceremonial `{concept, content}` envelope, whatever it holds.
 
-Three rules are this projection's own, because the descriptor states facts the engine reads
-elsewhere: an `enum` takes its first choice (the engine picks at random, which no committed template
-could carry), an `unknown` node renders as an empty mapping — the escape hatch's only honest value —
-and a fixed `Concept[N]` slot renders `N` elements rather than one.
+Two rules are this projection's own, because the descriptor states facts the engine reads elsewhere:
+an `enum` takes its first choice (the engine picks at random, which no committed template could
+carry), and an `unknown` node renders as an empty mapping — the escape hatch's only honest value.
+
+A list renders one example element whatever count it declares, as the engine's own template does, so
+a template's size follows the method's text and never a number written in it. A run takes exactly `N`
+elements for a `Concept[N]` slot, so whoever fills the template in repeats the example first. The
+`# concept: Concept[N]` comment of the compact TOML states the count, and for the other renderings it
+is the descriptor's `item_count`.
 
 Every match over `FieldKind` here is exhaustive and carries no default arm, deliberately: a kind
 added to the standard breaks this module where the rule for it has to be written, rather than
@@ -328,18 +333,6 @@ def _leaf_placeholder(*, node: InputFormItem, name: str) -> Any:
             raise ValueError(msg)
 
 
-def _item_repetitions(*, item_count: int | None) -> int:
-    """How many elements a list renders: its declared count, or one example for a variable list.
-
-    Each repetition is projected afresh at the three sites that call this, never one value repeated:
-    the elements of a fixed `Concept[N]` slot are identical in content and must be distinct objects,
-    or filling the first entry of the returned `dict` fills every other one with it.
-    """
-    if item_count is None:
-        return 1
-    return item_count
-
-
 def project_value(*, node: InputFormItem, name: str) -> Any:
     """The value one descriptor node takes inside a content mapping.
 
@@ -364,7 +357,7 @@ def project_value(*, node: InputFormItem, name: str) -> Any:
         case FieldKind.OBJECT:
             return {member.name: project_value(node=member, name=member.name) for member in node.fields}
         case FieldKind.LIST:
-            return [project_value(node=node.item, name=f"{name}_item") for _ in range(_item_repetitions(item_count=node.item_count))]
+            return [project_value(node=node.item, name=f"{name}_item")]
         case FieldKind.UNKNOWN:
             return {}
 
@@ -376,7 +369,7 @@ def _slot_content(*, node: InputFormItem, name: str) -> Any:
         return {content_key: _leaf_placeholder(node=node, name=content_key)}
     match node.kind:
         case FieldKind.LIST:
-            return [_slot_content(node=node.item, name=f"{name}_item") for _ in range(_item_repetitions(item_count=node.item_count))]
+            return [_slot_content(node=node.item, name=f"{name}_item")]
         case (
             FieldKind.OBJECT
             | FieldKind.UNKNOWN
@@ -425,7 +418,7 @@ def _compact_slot(*, field: InputFormField) -> Any:
         return {ENVELOPE_CONCEPT_KEY: field.concept_ref, ENVELOPE_CONTENT_KEY: _slot_content(node=field, name=field.name)}
     match field.kind:
         case FieldKind.LIST:
-            return [_compact_value(node=field.item, name=f"{field.name}_item") for _ in range(_item_repetitions(item_count=field.item_count))]
+            return [_compact_value(node=field.item, name=f"{field.name}_item")]
         case (
             FieldKind.OBJECT
             | FieldKind.UNKNOWN

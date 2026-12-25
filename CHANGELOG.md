@@ -9,6 +9,7 @@
 
 ### Changed
 
+- **An inputs template shows one example element for a `Concept[N]` slot (Breaking)**: `project_inputs_template` and `render_inputs_template` wrote the element N times, and now write it once, as they do for `Concept[]`, so a template is short whatever count a slot declares. Whoever fills the template in repeats the element, since a run takes exactly N. The `# concept: Concept[N]` comment of the compact TOML states that count, and for the other renderings it is the descriptor's `item_count`.
 - **The `.gitignore` matcher is a new implementation (Breaking)**: `mthds.method_tree.gitignore` is a port of a clean-room TypeScript matcher, written from git's manual pages and checked against `git check-ignore`. Reading a pattern costs time in proportion to its length, and asking it about a path never more than the product of the two lengths, and about their sum for ordinary patterns. A `PatternList` is built by `PatternList.make_from_bytes` or `PatternList.make_from_entries`, its constructor taking `base` alone, and a `GitPattern` holds `negative` and `line` and nothing else. `parse_pattern`, `parse_pattern_lines`, `EXCLUDE_LINE_BREAKS` and `UTF8_BOM` are gone from the module.
 
 ### Fixed
