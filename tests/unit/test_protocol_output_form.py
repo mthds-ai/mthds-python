@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from mthds.protocol.output_form import OutputForm, PipeOutputFormDescriptor
 from mthds.protocol.pipe_io_contracts import IOMultiplicity, PipeIOContracts
+from tests.unit.test_data import with_output_presence
 
 
 class NarrowedValidateReport(BaseModel):
@@ -35,7 +36,7 @@ class NarrowedValidateReport(BaseModel):
 
 _FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "protocol"
 _RAW_OUTPUT_FORM: dict[str, Any] = json.loads((_FIXTURES / "output_form.json").read_text(encoding="utf-8"))
-_RAW_CONTRACTS: dict[str, Any] = json.loads((_FIXTURES / "pipe_io_contracts.json").read_text(encoding="utf-8"))
+_RAW_CONTRACTS = with_output_presence(json.loads((_FIXTURES / "pipe_io_contracts.json").read_text(encoding="utf-8")))
 _REPORT = NarrowedValidateReport.model_validate({"output_form": _RAW_OUTPUT_FORM, "pipe_io_contracts": _RAW_CONTRACTS})
 _OUTPUT_FORM = _REPORT.output_form
 _CONTRACTS = _REPORT.pipe_io_contracts

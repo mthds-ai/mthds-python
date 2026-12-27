@@ -637,6 +637,20 @@ class StoredNativeContractCases:
     }
 
 
+def with_output_presence(captured_contracts: dict[str, Any]) -> dict[str, Any]:
+    """The captured pipe I/O contracts with each output's `presence` added.
+
+    The engine that made the capture did not write the member, which MTHDS standard `13.0.0` requires,
+    and it knew no `??`, so `optional` decides it. `test_the_capture_states_no_output_presence` fails
+    once a capture states the member, and this function then goes.
+    """
+    completed: dict[str, Any] = {}
+    for pipe_ref, entry in captured_contracts.items():
+        presence = "optional" if entry["output"]["optional"] else "plain"
+        completed[pipe_ref] = {**entry, "output": {**entry["output"], "presence": presence}}
+    return completed
+
+
 class PipeIOContractWireNodes:
     """Hand-written contract entries probing the closed shapes of `mthds.protocol.pipe_io_contracts`."""
 
@@ -648,6 +662,7 @@ class PipeIOContractWireNodes:
         "concept_ref": "legal.Summary",
         "multiplicity": "single",
         "item_count": None,
+        "presence": "plain",
         "optional": False,
         "json_schema": _TEXT_SCHEMA,
     }
@@ -695,6 +710,13 @@ class PipeIOContractWireNodes:
         "item_count": None,
         "json_schema": _TEXT_SCHEMA,
     }
+    INPUT_TOLERANT: ClassVar[dict[str, Any]] = {
+        "concept_ref": "native.Text",
+        "presence": "tolerant",
+        "multiplicity": "single",
+        "item_count": None,
+        "json_schema": _TEXT_SCHEMA,
+    }
     INPUT_VARIABLE_OPTIONAL: ClassVar[dict[str, Any]] = {
         "concept_ref": "legal.Clause",
         "presence": "optional",
@@ -709,20 +731,26 @@ class PipeIOContractWireNodes:
         "item_count": 3,
         "json_schema": {"type": "array", "items": _TEXT_SCHEMA, "minItems": 3, "maxItems": 3},
     }
-    OUTPUT_UNKNOWN_MEMBER: ClassVar[dict[str, Any]] = {**_OUTPUT, "presence": "plain"}
-    """`presence` on an output. The marker is an INPUT-slot fact — `!` may not appear on an output
-    and `?` is what `optional` states — so this is the member the output shape most plausibly grows
-    by mistake, which is why it is the one the closed-shape case uses."""
+    OUTPUT_UNKNOWN_MEMBER: ClassVar[dict[str, Any]] = {**_OUTPUT, "gating": False}
+    OUTPUT_WITHOUT_PRESENCE: ClassVar[dict[str, Any]] = {key: value for key, value in _OUTPUT.items() if key != "presence"}
+    OUTPUT_WITHOUT_OPTIONAL: ClassVar[dict[str, Any]] = {key: value for key, value in _OUTPUT.items() if key != "optional"}
+    OUTPUT_FORCED: ClassVar[dict[str, Any]] = {**_OUTPUT, "presence": "force"}
+    OUTPUT_PLAIN_AND_OPTIONAL: ClassVar[dict[str, Any]] = {**_OUTPUT, "optional": True}
+    OUTPUT_OPTIONAL_DENIED: ClassVar[dict[str, Any]] = {**_OUTPUT, "presence": "optional"}
+    OUTPUT_TOLERANT_AND_NOT_OPTIONAL: ClassVar[dict[str, Any]] = {**_OUTPUT, "presence": "tolerant"}
+    OUTPUT_VARIABLE_TOLERANT: ClassVar[dict[str, Any]] = {**_OUTPUT, "multiplicity": "variable", "presence": "tolerant", "optional": True}
 
     OUTPUT_WITHOUT_SCHEMA: ClassVar[dict[str, Any]] = {k: v for k, v in _OUTPUT.items() if k != "json_schema"}
     """An output stating no payload schema. Omitted members fail the parse like unknown ones do:
     the schema is required precisely so a consumer never has to infer a payload's shape from the
     payload."""
+    OUTPUT_ITEM_COUNT_MISSING: ClassVar[dict[str, Any]] = {key: value for key, value in _OUTPUT.items() if key != "item_count"}
     OUTPUT_FIXED_WITHOUT_COUNT: ClassVar[dict[str, Any]] = {**_OUTPUT, "multiplicity": "fixed"}
     OUTPUT_FIXED_OPTIONAL: ClassVar[dict[str, Any]] = {
         "concept_ref": "legal.Clause",
         "multiplicity": "fixed",
         "item_count": 3,
+        "presence": "optional",
         "optional": True,
         "json_schema": _TEXT_SCHEMA,
     }
@@ -731,10 +759,12 @@ class PipeIOContractWireNodes:
 
     # Accepted.
     ENTRY_WITHOUT_DECLARED_INPUTS: ClassVar[dict[str, Any]] = {"inputs": {}, "output": _OUTPUT}
+    OUTPUT_SINGLE_TOLERANT: ClassVar[dict[str, Any]] = {**_OUTPUT, "presence": "tolerant", "optional": True}
     OUTPUT_SINGLE_OPTIONAL: ClassVar[dict[str, Any]] = {
         "concept_ref": "legal.Clause",
         "multiplicity": "single",
         "item_count": None,
+        "presence": "optional",
         "optional": True,
         "json_schema": _TEXT_SCHEMA,
     }
@@ -1584,3 +1614,52 @@ class BlobWireBodies:
             {"missing": [{"sha256": "f" * 64, "size": 13, "upload": {"method": "PUT", "url": SIGNED_UPLOAD_URL, "headers": {}}}]},
         ),
     ]
+
+
+class AbsenceDocuments:
+    """Absence documents as the standard's CLI I/O contract page defines them."""
+
+    DECLARED_ABSENT: ClassVar[dict[str, Any]] = {
+        "_absent": True,
+        "variable_name": "discount",
+        "kind": "declared_absent",
+        "reason": "The condition 'pick_discount' continued without a result.",
+        "producing_pipe": "pick_discount",
+    }
+    NOT_PROVIDED: ClassVar[dict[str, Any]] = {
+        "_absent": True,
+        "variable_name": "instructions",
+        "kind": "not_provided",
+        "reason": "The caller left out the optional input 'instructions'.",
+    }
+    # The page's own example.
+    FAILED: ClassVar[dict[str, Any]] = {
+        "_absent": True,
+        "variable_name": "reading",
+        "kind": "failed",
+        "reason": "The model 'some-model' or its provider refused the request's content on policy grounds.",
+        "producing_pipe": "read_group",
+        "problem": {
+            "type": "https://mthds.ai/errors/model.content_refused",
+            "title": "The provider refused the content",
+            "detail": "The model 'some-model' or its provider refused the request's content on policy grounds.",
+            "code": "model.content_refused",
+            "domain": "input",
+            "retry": "no",
+            "next_step": {
+                "kind": "change_input",
+                "detail": "Change the inputs so that they meet the provider's content policy, then send the request again.",
+            },
+            "params": {"model": "some-model"},
+            "location": {"pipe": "read_group", "path": ["read_group"]},
+        },
+    }
+    UPSTREAM: ClassVar[dict[str, Any]] = {key: value for key, value in FAILED.items() if key != "_absent"}
+    SKIPPED: ClassVar[dict[str, Any]] = {
+        "_absent": True,
+        "variable_name": "report",
+        "kind": "skipped",
+        "reason": "The pipe 'write_report' was skipped, since its input 'reading' is absent.",
+        "producing_pipe": "write_report",
+        "upstream": UPSTREAM,
+    }

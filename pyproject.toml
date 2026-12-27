@@ -327,7 +327,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.flake8-type-checking]
-runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+runtime-evaluated-base-classes = ["pydantic.BaseModel", "mthds.protocol.problem.wire_part.WirePart"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

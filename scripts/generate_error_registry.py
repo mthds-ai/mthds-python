@@ -149,6 +149,13 @@ def _check(snapshot: dict[str, Any], closed: dict[str, list[str]]) -> None:
         if (entry["raised_as"] == "problem") != ("status" in entry):
             msg = f"The code '{code}' carries a status exactly when it is raised as a problem."
             raise GenerationError(msg)
+        if "tolerable" in entry:
+            if not isinstance(entry["tolerable"], bool):
+                msg = f"The code '{code}' states 'tolerable' as something other than a boolean."
+                raise GenerationError(msg)
+            if entry["raised_as"] != "problem":
+                msg = f"The code '{code}' states 'tolerable' and is not raised as a problem."
+                raise GenerationError(msg)
 
 
 def _family_unanimous(snapshot: dict[str, Any], pick: str) -> dict[str, str]:
@@ -253,6 +260,8 @@ class CodeSpec(BaseModel):
     `actor_step` is aimed at the domain's actor and `other_step` at any other reader; `detail` and each
     step's `detail` are templates naming the code's parameters as `{name}`. `status` is the HTTP status
     of a response the code is the body of, and `None` for a code raised by a client or only as a warning.
+    `tolerable` says whether the output marker `??` turns a failure with this code into an absence;
+    `mthds.protocol.problem.tolerance.is_tolerable_code` asks it from any code, an extension one included.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -263,6 +272,7 @@ class CodeSpec(BaseModel):
     retry: RetryVerdict
     raised_as: RaisedAs
     status: int | None
+    tolerable: bool
     detail: str
     actor_step: StepSpec
     other_step: StepSpec
@@ -376,6 +386,7 @@ def render(snapshot: dict[str, Any], schema: dict[str, Any]) -> str:
                 f"        retry=RetryVerdict.{_constant(entry['retry'])},",
                 f"        raised_as=RaisedAs.{_constant(entry['raised_as'])},",
                 f"        status={status},",
+                f"        tolerable={entry.get('tolerable', False)},",
                 f"        detail={_literal(entry['detail'])},",
                 f"        actor_step=StepSpec(kind=StepKind.{_constant(actor['kind'])}, detail={_literal(actor['detail'])}),",
                 f"        other_step=StepSpec(kind=StepKind.{_constant(other['kind'])}, detail={_literal(other['detail'])}),",

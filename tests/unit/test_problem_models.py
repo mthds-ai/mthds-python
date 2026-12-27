@@ -42,6 +42,14 @@ class TestProblemModels:
         assert problem.code_spec is not None
         assert problem.code_spec.status == 422
 
+    def test_a_dump_writes_no_member_that_has_no_value(self) -> None:
+        """Pydantic's own dump reads back as the same problem, and keeps a `null` only where the protocol declares no member."""
+        body = _problem(errors=[{"code": "input.invalid", "detail": "One fault.", "extension": None}], request_id=None)
+        problem = Problem.model_validate(body)
+
+        assert problem.model_dump(mode="json") == body
+        assert Problem.model_validate_json(problem.model_dump_json()) == problem
+
     @pytest.mark.parametrize(
         ("topic", "members"),
         [

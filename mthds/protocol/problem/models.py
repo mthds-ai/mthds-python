@@ -32,8 +32,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self, TypeAlias, TypeVar, cast
 
-from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
-from pydantic_core import to_jsonable_python
+from pydantic import BaseModel, Discriminator, Field, Tag
 
 from mthds.protocol.problem.json_types import JsonInteger, JsonNumber
 from mthds.protocol.problem.registry import (
@@ -45,6 +44,7 @@ from mthds.protocol.problem.registry import (
     RetryVerdict,
     StepKind,
 )
+from mthds.protocol.problem.wire_part import WirePart
 
 PROBLEM_CODE_PATTERN = r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,2}$"
 """The shape of a registry code: lowercase and dotted, a family and a name, after its owner's prefix for an extension code."""
@@ -60,65 +60,6 @@ class FixSafety(StrEnum):
 
     SAFE = "safe"
     UNSAFE = "unsafe"
-
-
-class _ProblemPart(BaseModel):
-    """The base of every model of the problem document: open to undeclared members, closed to `null` declared ones.
-
-    The protocol leaves a member with no value out and never writes it as `null`, so a declared
-    member given as `null` is a mistyped member, and the document holding it does not validate.
-    """
-
-    model_config = ConfigDict(extra="allow")
-
-    @model_validator(mode="before")
-    @classmethod
-    def _refuse_null_members(cls, data: object) -> object:
-        if not isinstance(data, dict):
-            return data
-        members = cast("dict[str, Any]", data)
-        for name in cls.model_fields:
-            if name in members and members[name] is None:
-                msg = f"The member '{name}' is null; a member with no value is left out."
-                raise ValueError(msg)
-        return members
-
-    def as_wire(self) -> dict[str, Any]:
-        """The members this was read or built from, in JSON types, undeclared members included.
-
-        The members are written by walking the model, each declared member that was set in the order
-        the model declares it, then each undeclared one, rather than through pydantic's serializer,
-        which refuses a value nested past its own depth limit of a few hundred levels as a circular
-        reference. A reader accepts a body nested up to `mthds.protocol.problem.answers.MAX_BODY_NESTING`,
-        so every problem it reads can be written back.
-        """
-        wire: dict[str, Any] = {}
-        for name in type(self).model_fields:
-            if name in self.model_fields_set:
-                wire[name] = _wire_value(getattr(self, name))
-        for name, value in (self.model_extra or {}).items():
-            wire[name] = _wire_value(value)
-        return wire
-
-
-def _wire_value(value: Any) -> Any:
-    """A member's value in JSON types, a container walked one level per call, with no depth limit of its own."""
-    if isinstance(value, _ProblemPart):
-        return value.as_wire()
-    if isinstance(value, dict):
-        wire_object: dict[str, Any] = {}
-        for key, item in cast("dict[str, Any]", value).items():
-            wire_object[key] = _wire_value(item)
-        return wire_object
-    if isinstance(value, list | tuple):
-        wire_array: list[Any] = []
-        for item in cast("list[Any] | tuple[Any, ...]", value):
-            wire_array.append(_wire_value(item))
-        return wire_array
-    # A string, a member of a string enum among them, a number, a boolean or null is already a JSON value.
-    if value is None or isinstance(value, str | int | float):
-        return value
-    return to_jsonable_python(value)
 
 
 def invites_retry(verdict: RetryVerdict) -> bool:
@@ -160,7 +101,7 @@ def _family_domain(code: str) -> ProblemDomain:
     return FAMILY_DOMAINS.get(_family_of(code), ProblemDomain.RUNTIME)
 
 
-class ProblemParams(_ProblemPart):
+class ProblemParams(WirePart):
     """The typed facts a problem's sentences were written from.
 
     Each code declares its own parameters, and the generated registry gives each core code a model of
@@ -172,7 +113,7 @@ class ProblemParams(_ProblemPart):
     missing_blobs: list[Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]] | None = None
 
 
-class ProblemLocation(_ProblemPart):
+class ProblemLocation(WirePart):
     """Where the error happened, in the method, the request or the run; every member is optional."""
 
     pipe: str | None = None
@@ -186,7 +127,7 @@ class ProblemLocation(_ProblemPart):
     column: Annotated[JsonInteger, Field(ge=1)] | None = None
 
 
-class NextStep(_ProblemPart):
+class NextStep(WirePart):
     """What the reader should do next: a kind from the protocol's closed list, and the step in one sentence."""
 
     kind: Annotated[StepKind | str, Field(union_mode="left_to_right")]
@@ -200,7 +141,7 @@ TomlScalar: TypeAlias = bool | int | float | str
 TomlValue: TypeAlias = TomlScalar | dict[str, TomlScalar]
 
 
-class SetKeyOp(_ProblemPart):
+class SetKeyOp(WirePart):
     """Write `key = value` in the table at `table_path`."""
 
     kind: Literal["set_key"]
@@ -209,14 +150,14 @@ class SetKeyOp(_ProblemPart):
     value: TomlValue
 
 
-class EnsureTableOp(_ProblemPart):
+class EnsureTableOp(WirePart):
     """Create the table at `table_path` when it is absent."""
 
     kind: Literal["ensure_table"]
     table_path: Annotated[list[str], Field(min_length=1)]
 
 
-class DeleteKeyOp(_ProblemPart):
+class DeleteKeyOp(WirePart):
     """Remove `key` from the table at `table_path`."""
 
     kind: Literal["delete_key"]
@@ -224,14 +165,14 @@ class DeleteKeyOp(_ProblemPart):
     key: str
 
 
-class DeleteTableOp(_ProblemPart):
+class DeleteTableOp(WirePart):
     """Remove the table at `table_path`, every part of it included."""
 
     kind: Literal["delete_table"]
     table_path: Annotated[list[str], Field(min_length=1)]
 
 
-class RenameTableKeyOp(_ProblemPart):
+class RenameTableKeyOp(WirePart):
     """Rename `key` to `new_key` within the table at `table_path`."""
 
     kind: Literal["rename_table_key"]
@@ -240,7 +181,7 @@ class RenameTableKeyOp(_ProblemPart):
     new_key: str
 
 
-class MoveKeyOp(_ProblemPart):
+class MoveKeyOp(WirePart):
     """Move `key` from the table at `table_path` into the table at `new_table_path` under `new_key`."""
 
     kind: Literal["move_key"]
@@ -250,7 +191,7 @@ class MoveKeyOp(_ProblemPart):
     new_key: str
 
 
-class RemapValueOp(_ProblemPart):
+class RemapValueOp(WirePart):
     """Rewrite the string value of `key` in the table at `table_path` through `mapping`."""
 
     kind: Literal["remap_value"]
@@ -259,7 +200,7 @@ class RemapValueOp(_ProblemPart):
     mapping: Annotated[dict[str, str], Field(min_length=1)]
 
 
-class UnknownFixOp(_ProblemPart):
+class UnknownFixOp(WirePart):
     """The reader-side catch-all: an operation whose `kind` is none the protocol lists, which an applier never applies."""
 
     kind: str
@@ -297,7 +238,7 @@ FixOp: TypeAlias = Annotated[
 """One operation of a suggested fix, matched on its `kind`, with `UnknownFixOp` taking every kind the protocol does not list."""
 
 
-class SuggestedFix(_ProblemPart):
+class SuggestedFix(WirePart):
     """A deterministic fix for one fault: operations over a bundle of the method, addressed by TOML key path."""
 
     fix_code: Annotated[str, Field(pattern=FIX_CODE_PATTERN)]
@@ -322,7 +263,7 @@ class SuggestedFix(_ProblemPart):
 # ── Items and problems ─────────────────────────────────────────────────
 
 
-class ProblemItem(_ProblemPart, _CodedMembers):
+class ProblemItem(WirePart, _CodedMembers):
     """One fault of a problem with several, and one finding of a `/validate` verdict.
 
     An item carries its own code but no verdict; `effective_domain` reads its domain from its code,
@@ -345,7 +286,7 @@ class ProblemItem(_ProblemPart, _CodedMembers):
         return _family_domain(self.code)
 
 
-class Problem(_ProblemPart, _CodedMembers):
+class Problem(WirePart, _CodedMembers):
     """An RFC 9457 problem document carrying the MTHDS core members.
 
     `type`, `title`, `status` and `detail` are the RFC's; `code`, `domain`, `retry`, `retry_after`,
@@ -422,3 +363,9 @@ class Problem(_ProblemPart, _CodedMembers):
     def with_members(self, **members: Any) -> Self:
         """A copy with `members` added or replaced, validated again so that they count as read."""
         return self.__class__.model_validate({**self.as_wire(), **members})
+
+    def without_status(self) -> Self:
+        """A copy without its `status`, the form a problem takes inside an absence document (`mthds.protocol.absence`)."""
+        members = self.as_wire()
+        members.pop("status", None)
+        return self.__class__.model_validate(members)
