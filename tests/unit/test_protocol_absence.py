@@ -105,6 +105,16 @@ class TestProtocolAbsence:
         assert document.as_wire() == wire
         assert document.origin is document
 
+    @pytest.mark.parametrize("by_alias", [True, False])
+    @pytest.mark.parametrize("undeclared", [False, "x", None])
+    def test_an_undeclared_member_never_takes_the_place_of_the_marker(self, undeclared: object, by_alias: bool) -> None:
+        """An `absent` beside `_absent` is a member like any other undeclared one, so a dump keeps both and is still an absence."""
+        wire = _document(AbsenceDocuments.SKIPPED, absent=undeclared)
+        document = AbsenceDocument.model_validate(wire)
+        assert document.as_wire() == wire
+        assert document.model_dump(by_alias=by_alias) == wire
+        assert json.loads(document.model_dump_json(by_alias=by_alias)) == wire
+
     def test_a_dump_leaves_out_what_the_caller_excludes(self) -> None:
         """A caller that must not pass the problem on can leave it out, at any depth, and what stays is still the wire's."""
         failed = AbsenceDocument.model_validate(AbsenceDocuments.FAILED)

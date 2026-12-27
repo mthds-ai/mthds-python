@@ -43,13 +43,24 @@ class WirePart(BaseModel):
         undeclared member stays. The return is unannotated so that pydantic keeps the model's own
         serialization schema.
         """
+        dumped: dict[str, Any] = handler(self)
+        undeclared = self.model_extra or {}
         members: dict[str, Any] = {}
-        for name, value in handler(self).items():
-            field = type(self).model_fields.get(name)
-            if field is None:
+        declared_keys: set[str] = set()
+        for field_name, field in type(self).model_fields.items():
+            name = field.alias or field_name
+            # Pydantic uses the wire name only when it dumps by alias.
+            key = name if name in dumped else field_name
+            if key not in dumped:
+                continue
+            declared_keys.add(key)
+            # An undeclared member may bear the Python name of a field whose wire name differs, such as
+            # an `absent` beside `_absent`. Pydantic then keeps only the undeclared one under that key.
+            is_overwritten = key != name and key in undeclared
+            value = _wire_value(getattr(self, field_name)) if is_overwritten else dumped[key]
+            if value is not None:
                 members[name] = value
-            elif value is not None:
-                members[field.alias or name] = value
+        members.update({key: value for key, value in dumped.items() if key in undeclared or key not in declared_keys})
         return members
 
     def as_wire(self) -> dict[str, Any]:
