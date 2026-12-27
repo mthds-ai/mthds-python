@@ -744,6 +744,7 @@ class PipeIOContractWireNodes:
     """An output stating no payload schema. Omitted members fail the parse like unknown ones do:
     the schema is required precisely so a consumer never has to infer a payload's shape from the
     payload."""
+    OUTPUT_ITEM_COUNT_MISSING: ClassVar[dict[str, Any]] = {key: value for key, value in _OUTPUT.items() if key != "item_count"}
     OUTPUT_FIXED_WITHOUT_COUNT: ClassVar[dict[str, Any]] = {**_OUTPUT, "multiplicity": "fixed"}
     OUTPUT_FIXED_OPTIONAL: ClassVar[dict[str, Any]] = {
         "concept_ref": "legal.Clause",

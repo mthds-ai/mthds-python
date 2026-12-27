@@ -103,6 +103,19 @@ class TestProtocolAbsence:
         assert document.reason == wire["reason"]
         assert document.model_extra == {"position": 3}
         assert document.as_wire() == wire
+        assert document.origin is document
+
+    def test_a_dump_leaves_out_what_the_caller_excludes(self) -> None:
+        """A caller that must not pass the problem on can leave it out, at any depth, and what stays is still the wire's."""
+        failed = AbsenceDocument.model_validate(AbsenceDocuments.FAILED)
+        assert failed.model_dump(exclude={"problem"}) == _document(AbsenceDocuments.FAILED, problem=...)
+        assert failed.model_dump(include={"reason"}) == {"reason": AbsenceDocuments.FAILED["reason"]}
+        without_params = {key: value for key, value in AbsenceDocuments.FAILED["problem"].items() if key != "params"}
+        assert failed.model_dump(exclude={"problem": {"params"}}) == _document(AbsenceDocuments.FAILED, problem=without_params)
+
+        skipped = _Result(output=AbsenceDocument.model_validate(AbsenceDocuments.SKIPPED))
+        kept = _document(AbsenceDocuments.SKIPPED, upstream=_document(AbsenceDocuments.UPSTREAM, problem=...))
+        assert json.loads(skipped.model_dump_json(exclude={"output": {"upstream": {"problem"}}})) == {"output": kept}
 
     def test_a_runtime_builds_a_document_from_a_problem(self) -> None:
         """A problem that has a status gives it up, and an upstream absence is never itself a document."""

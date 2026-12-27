@@ -191,6 +191,7 @@ class TestPipeIOContractsProtocolModels:
             pytest.param(PipeIOContractWireNodes.OUTPUT_TOLERANT_AND_NOT_OPTIONAL, id="tolerant and not optional"),
             pytest.param(PipeIOContractWireNodes.OUTPUT_VARIABLE_TOLERANT, id="variable marked tolerant"),
             pytest.param(PipeIOContractWireNodes.OUTPUT_WITHOUT_SCHEMA, id="output without a payload schema"),
+            pytest.param(PipeIOContractWireNodes.OUTPUT_ITEM_COUNT_MISSING, id="item_count omitted"),
             pytest.param(PipeIOContractWireNodes.OUTPUT_FIXED_WITHOUT_COUNT, id="fixed without a count"),
             pytest.param(PipeIOContractWireNodes.OUTPUT_FIXED_OPTIONAL, id="fixed marked optional"),
         ],
