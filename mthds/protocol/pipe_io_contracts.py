@@ -1,4 +1,4 @@
-"""Wire models for pipe I/O contracts — mirrors `docs/spec/pipe-io-contracts.md` (the standard's normative page, `mthds` v0.9.0).
+"""Wire models for pipe I/O contracts — mirrors `docs/spec/pipe-io-contracts.md` (the standard's normative page, MTHDS standard `13.0.0`).
 
     pipe_io_contracts : PipeIOContracts = dict[pipe_ref, PipeIOContract]
         PipeIOContract.inputs : dict[input name, PipeInputContract]
@@ -7,8 +7,8 @@
 A pipe I/O contract states, for one pipe, exactly what a caller must supply and what the
 pipe resolves to: for each declared input, the concept it expects, its authored presence
 marker, how many items it takes and the JSON Schema its content must satisfy; for the
-output, the concept it produces, how many items that is, whether it may be absent, and the
-JSON Schema of the payload it resolves to. It is a projection of the resolved library, not
+output, the concept it produces, how many items that is, its authored presence marker,
+whether it may be absent, and the JSON Schema of the payload it resolves to. It is a projection of the resolved library, not
 a second declaration of it.
 
 The two schemas answer different questions, and conflating them is the one mistake this
@@ -48,6 +48,9 @@ class PresenceMarker(StrEnum):
     the wire because lint and graph surfaces read it, and a producer flattening it to a boolean
     would destroy it for every consumer at once. A consumer that only needs "may this be absent?"
     answers it as `is_optional`, in exactly one place.
+
+    An output's markers are `OutputPresenceMarker`: `??` MUST NOT appear on an input, because the
+    failure it tolerates is that of the pipe giving the value.
     """
 
     PLAIN = "plain"
@@ -70,6 +73,40 @@ class PresenceMarker(StrEnum):
             case PresenceMarker.PLAIN:
                 return True
             case PresenceMarker.OPTIONAL | PresenceMarker.FORCE:
+                return False
+
+
+class OutputPresenceMarker(StrEnum):
+    """The authored presence marker of a pipe's output, verbatim and three-valued.
+
+    `plain` (no marker) means that a successful run gives a value, `optional` (`?`) that it may
+    leave the output absent, and `tolerant` (`??`) that it may, and does so when the pipe fails with
+    a failure `??` tolerates (`mthds.protocol.problem.tolerance.is_tolerable_code`).
+
+    An input's markers are `PresenceMarker`: `!` MUST NOT appear on an output, because it is an
+    assertion made where a value is used.
+    """
+
+    PLAIN = "plain"
+    OPTIONAL = "optional"
+    TOLERANT = "tolerant"
+
+    @property
+    def may_be_absent(self) -> bool:
+        """Whether a successful run may leave the output absent, which is what the contract's `optional` states."""
+        match self:
+            case OutputPresenceMarker.OPTIONAL | OutputPresenceMarker.TOLERANT:
+                return True
+            case OutputPresenceMarker.PLAIN:
+                return False
+
+    @property
+    def is_tolerant(self) -> bool:
+        """Whether a failure of the pipe can become an absence."""
+        match self:
+            case OutputPresenceMarker.TOLERANT:
+                return True
+            case OutputPresenceMarker.PLAIN | OutputPresenceMarker.OPTIONAL:
                 return False
 
 
@@ -159,13 +196,11 @@ class PipeInputContract(BaseModel):
 class PipeOutputContract(BaseModel):
     """What the pipe resolves to: the concept it produces, how many items that is, whether it may be absent, and the shape of its payload.
 
-    Deliberately asymmetric with the input side in exactly one place, and no longer in a second.
-    An output carries a two-valued `optional` where an input carries a three-valued `presence`,
-    because `!` MUST NOT appear on an output — a force marker is a use-site assertion about an
-    input, so a three-valued output slot would have an arm nothing can ever produce. That
-    asymmetry is a language fact and it stays.
+    Both sides state a `presence`, with different values: `!` MUST NOT appear on an output and `??`
+    MUST NOT appear on an input. An output also states `optional`, derived from `presence`, so that
+    a consumer asking whether to expect an absence need not list the markers that allow one.
 
-    The schema asymmetry was not. An output used to carry none, on the reasoning that "the payload
+    An output carries a payload schema, as an input does. It used to carry none, on the reasoning that "the payload
     a run produces is the run's own result" — which answers *what did this run produce?*, correctly
     not a contract's business, rather than the question a consumer actually asks: *what shape will
     it be?* That is declared in the `.mthds` source and knowable before any run happens, exactly as
@@ -185,10 +220,14 @@ class PipeOutputContract(BaseModel):
     """The exact item count, non-null exactly when `multiplicity` is `fixed` — always on the wire,
     the same rule as `PipeInputContract.item_count`."""
 
+    presence: OutputPresenceMarker
+    """The authored presence marker, verbatim. A plural output always reports `plain`: markers may
+    not be combined with multiplicity, and an absent plural is the empty list."""
+
     optional: bool
-    """`True` when the output is declared optional (`?`): a **successful** run may leave it absent —
-    a recorded absence instead of a value — not that the run may fail. Never `True` on a plural output:
-    `?` may not be combined with multiplicity, and an absent plural is the empty list."""
+    """Whether a **successful** run may leave the output absent, a recorded absence standing in place
+    of a value (`mthds.protocol.absence`), not whether the run may fail. `True` exactly when
+    `presence` is not `plain`."""
 
     json_schema: dict[str, Any]
     """The JSON Schema of the payload the pipe resolves to — the concept's CONTENT MODEL, not a
@@ -214,10 +253,13 @@ class PipeOutputContract(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def validate_optional_pairing(self) -> Self:
-        """`?` may not be combined with multiplicity: a plural output is never optional, it is the empty list."""
-        if self.multiplicity.is_plural and self.optional:
-            msg = f"A '{self.multiplicity}' output is never 'optional': an absent plural is the empty list, not a recorded absence"
+    def validate_presence_pairing(self) -> Self:
+        """`optional` restates `presence`, and a plural output always reports `plain`: it is never absent, it is the empty list."""
+        if self.optional is not self.presence.may_be_absent:
+            msg = f"An output's 'optional' is true exactly when its 'presence' is not 'plain', got {self.optional} beside '{self.presence}'"
+            raise ValueError(msg)
+        if self.multiplicity.is_plural and self.presence.may_be_absent:
+            msg = f"A '{self.multiplicity}' output reports presence 'plain', got '{self.presence}': an absent plural is the empty list"
             raise ValueError(msg)
         return self
 

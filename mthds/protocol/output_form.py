@@ -24,8 +24,9 @@ What differs is only the SLOT facts, and there are three:
   nameless node is the shape a `list`'s `item` holds. A producer states `"output"`. Nothing
   reads it: a result is labelled by its concept, and a list entry by its index — the same
   rule this page's input twin already fixes for list items. It is an address, not a label.
-- **`presence`.** Three-valued on an input; an output has no marker to state — `!` MUST NOT
-  appear on one, and `?` is stated by the contract's `optional`.
+- **`presence`.** The node's `presence` is an input's marker. The markers an output takes, `?` and
+  `??`, are stated by the contract's own `presence` (`PipeOutputContract.presence`), and `!` MUST NOT
+  appear on one.
 - **`gating`.** Whether Run waits for the slot. Meaningless for a result.
 
 All three of the latter two are already optional on the node, precisely so a node can exist
