@@ -16,7 +16,8 @@ without a `status`; and `upstream` exactly when `kind` is `skipped`, without `_a
 where the page lets the document grow: a kind it does not define stays the plain string received, with
 whatever members it came with, and an undeclared member is kept in `model_extra`.
 
-**Write it with `as_wire()`**, or with `model_dump`, which gives the same members less those a caller leaves out.
+**Write it with `as_wire()`**, or with `model_dump`, which gives the same members less those a caller
+leaves out, and refuses a value nested past pydantic's own depth limit of a few hundred levels.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated, Any, Final, Literal, Self, TypeGuard, cast
 
-from pydantic import Field, SerializerFunctionWrapHandler, field_validator, model_serializer, model_validator
+from pydantic import Field, field_validator, model_validator
 from typing_extensions import override
 
 from mthds.protocol.problem.models import Problem
@@ -122,14 +123,6 @@ class Absence(WirePart):
                 raise ValueError(msg)
         return self
 
-    @model_serializer(mode="wrap")
-    def _serialize_as_wire(self, handler: SerializerFunctionWrapHandler):
-        """Dump the members of the wire that the caller's `include` and `exclude` keep.
-
-        The return is unannotated so that pydantic keeps the model's own serialization schema.
-        """
-        return _kept_members(wire=self.as_wire(), dumped=handler(self))
-
     @property
     def origin(self) -> Absence:
         """The first absence of the chain, whose `reason` says why the value is really missing: this one unless it was skipped.
@@ -163,22 +156,6 @@ class AbsenceDocument(Absence):
         """The document's members in JSON types, the marker first."""
         members = super().as_wire()
         return {ABSENCE_KEY: members.pop(ABSENCE_KEY), **members}
-
-
-def _kept_members(*, wire: dict[str, Any], dumped: dict[str, Any]) -> dict[str, Any]:
-    """The members of `wire` that pydantic's own dump of the model holds, which is where a caller's `include` and `exclude` apply."""
-    kept: dict[str, Any] = {}
-    for name, value in wire.items():
-        # Pydantic names the marker by its field unless it dumps by alias.
-        dumped_name = "absent" if name == ABSENCE_KEY and name not in dumped else name
-        if dumped_name not in dumped:
-            continue
-        dumped_value = dumped[dumped_name]
-        if isinstance(value, dict) and isinstance(dumped_value, dict):
-            kept[name] = _kept_members(wire=cast("dict[str, Any]", value), dumped=cast("dict[str, Any]", dumped_value))
-        else:
-            kept[name] = value
-    return kept
 
 
 def is_absence_document(value: object) -> TypeGuard[dict[str, Any]]:

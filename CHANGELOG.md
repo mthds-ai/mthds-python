@@ -12,6 +12,7 @@
 
 - **An output contract states its presence marker (Breaking)**: `PipeOutputContract` requires `presence`, an `OutputPresenceMarker` (`plain`, `optional`, `tolerant`, the word for `??`), and `optional` must be true exactly when it is not `plain`. `PresenceMarker` stays the type of an input's marker (`plain`, `optional`, `force`), so neither side accepts the other's word. A contract from a runner built before `13.0.0` has no `presence` on its output and fails the parse.
 - **Standard version `13.0.0` and core error registry `13.0.0` (Breaking)**: `MTHDS_STANDARD_VERSION` moves from `12.0.0` to `13.0.0`, so a manifest's `mthds_version` of `>=13.0.0`, as the standard's own example now reads, passes, while one capped below `13.0.0`, such as an exact `12.0.0`, `^12.0.0`, `12.*` or `>=12.0.0, <13.0.0`, no longer does, and `>=12.0.0` still does. `CORE_ERROR_REGISTRY_VERSION` moves with it, the registry being vendored from the standard's `v13.0.0` tag. The rules `13.0.0` adds on the multiplicity of sequences, conditions and batches are the runner's to enforce, and the native set is still the one pinned at `10.0.0`. `PROTOCOL_VERSION` stays at `2.1.0`.
+- **`model_dump` leaves out what a problem does not state (Breaking)**: `Problem`, and each model it holds, dumps without its members that have no value, where `model_dump` wrote them as `null`, which the protocol refuses and `Problem.model_validate` rejects. Nested in another model, a problem dumps the same way. A `null` inside a member the protocol does not declare is kept.
 
 ## [v0.34.0] - 2026-12-25
 

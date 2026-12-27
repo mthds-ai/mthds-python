@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, SerializerFunctionWrapHandler, model_serializer, model_validator
 from pydantic_core import to_jsonable_python
 
 
@@ -32,6 +32,24 @@ class WirePart(BaseModel):
             if name in members and members[name] is None:
                 msg = f"The member '{name}' is null; a member with no value is left out."
                 raise ValueError(msg)
+        return members
+
+    @model_serializer(mode="wrap")
+    def _dump_under_wire_names(self, handler: SerializerFunctionWrapHandler):
+        """Leave the members with no value out of pydantic's own dump, and name the others as the wire does.
+
+        Pydantic calls this for every part it meets, so a part nested in another model dumps the same
+        way, and the caller's `include` and `exclude` apply at every depth. A `null` inside an
+        undeclared member stays. The return is unannotated so that pydantic keeps the model's own
+        serialization schema.
+        """
+        members: dict[str, Any] = {}
+        for name, value in handler(self).items():
+            field = type(self).model_fields.get(name)
+            if field is None:
+                members[name] = value
+            elif value is not None:
+                members[field.alias or name] = value
         return members
 
     def as_wire(self) -> dict[str, Any]:

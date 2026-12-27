@@ -113,6 +113,12 @@ class TestProtocolAbsence:
         without_params = {key: value for key, value in AbsenceDocuments.FAILED["problem"].items() if key != "params"}
         assert failed.model_dump(exclude={"problem": {"params"}}) == _document(AbsenceDocuments.FAILED, problem=without_params)
 
+        items = [{"code": "input.invalid", "detail": f"Fault {position}.", "extension": None} for position in range(3)]
+        listed = AbsenceDocument.model_validate(_document(AbsenceDocuments.FAILED, problem={**AbsenceDocuments.FAILED["problem"], "errors": items}))
+        without_details = listed.model_dump(mode="json", exclude={"problem": {"errors": {"__all__": {"detail"}}}})
+        assert without_details["problem"]["errors"] == [{"code": "input.invalid", "extension": None}] * 3
+        assert listed.model_dump(mode="json", exclude={"problem": {"errors": {0}}})["problem"]["errors"] == items[1:]
+
         skipped = _Result(output=AbsenceDocument.model_validate(AbsenceDocuments.SKIPPED))
         kept = _document(AbsenceDocuments.SKIPPED, upstream=_document(AbsenceDocuments.UPSTREAM, problem=...))
         assert json.loads(skipped.model_dump_json(exclude={"output": {"upstream": {"problem"}}})) == {"output": kept}
