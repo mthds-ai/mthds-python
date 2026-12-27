@@ -16,8 +16,16 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from mthds.protocol.pipe_io_contracts import IOMultiplicity, PipeInputContract, PipeIOContract, PipeIOContracts, PipeOutputContract, PresenceMarker
-from tests.unit.test_data import PipeIOContractWireNodes, StoredNativeContractCases
+from mthds.protocol.pipe_io_contracts import (
+    IOMultiplicity,
+    OutputPresenceMarker,
+    PipeInputContract,
+    PipeIOContract,
+    PipeIOContracts,
+    PipeOutputContract,
+    PresenceMarker,
+)
+from tests.unit.test_data import PipeIOContractWireNodes, StoredNativeContractCases, with_output_presence
 
 
 class NarrowedValidateReport(BaseModel):
@@ -33,7 +41,7 @@ class NarrowedValidateReport(BaseModel):
 
 
 _FIXTURE_PATH = Path(__file__).resolve().parent.parent / "fixtures" / "protocol" / "pipe_io_contracts.json"
-_RAW: dict[str, Any] = json.loads(_FIXTURE_PATH.read_text(encoding="utf-8"))
+_RAW: dict[str, Any] = with_output_presence(json.loads(_FIXTURE_PATH.read_text(encoding="utf-8")))
 _REPORT = NarrowedValidateReport.model_validate({"pipe_io_contracts": _RAW})
 _CONTRACTS = _REPORT.pipe_io_contracts
 
@@ -45,6 +53,11 @@ class TestPipeIOContractsProtocolModels:
         contract = PipeIOContract.model_validate(_RAW[pipe_ref])
         assert contract.model_dump(mode="json") == _RAW[pipe_ref]
         assert json.loads(contract.model_dump_json()) == _RAW[pipe_ref]
+
+    def test_the_capture_states_no_output_presence(self) -> None:
+        """The capture predates the output's `presence`: when this fails, remove `with_output_presence` and the README's drift entry."""
+        captured: dict[str, Any] = json.loads(_FIXTURE_PATH.read_text(encoding="utf-8"))
+        assert not any("presence" in entry["output"] for entry in captured.values())
 
     def test_whole_artifact_round_trips(self) -> None:
         """Parsed as the typed field it rides in on, the whole payload dumps back unchanged."""
@@ -101,6 +114,7 @@ class TestPipeIOContractsProtocolModels:
         assert output.concept_ref == "native.Text"
         assert output.multiplicity is IOMultiplicity.SINGLE
         assert output.item_count is None
+        assert output.presence is OutputPresenceMarker.PLAIN
         assert output.optional is False
 
     def test_every_pipe_has_an_entry_with_both_members(self) -> None:
@@ -155,6 +169,7 @@ class TestPipeIOContractsProtocolModels:
             pytest.param(PipeIOContractWireNodes.INPUT_SINGLE_WITH_COUNT, id="single with a count"),
             pytest.param(PipeIOContractWireNodes.INPUT_FIXED_COUNT_OF_ONE, id="fixed with a count of one"),
             pytest.param(PipeIOContractWireNodes.INPUT_UNKNOWN_PRESENCE, id="presence outside the vocabulary"),
+            pytest.param(PipeIOContractWireNodes.INPUT_TOLERANT, id="an output's marker"),
             pytest.param(PipeIOContractWireNodes.INPUT_VARIABLE_OPTIONAL, id="variable marked optional"),
             pytest.param(PipeIOContractWireNodes.INPUT_FIXED_FORCED, id="fixed marked forced"),
         ],
@@ -167,7 +182,14 @@ class TestPipeIOContractsProtocolModels:
     @pytest.mark.parametrize(
         "node",
         [
-            pytest.param(PipeIOContractWireNodes.OUTPUT_UNKNOWN_MEMBER, id="presence on an output"),
+            pytest.param(PipeIOContractWireNodes.OUTPUT_UNKNOWN_MEMBER, id="an input-slot member"),
+            pytest.param(PipeIOContractWireNodes.OUTPUT_WITHOUT_PRESENCE, id="presence omitted"),
+            pytest.param(PipeIOContractWireNodes.OUTPUT_WITHOUT_OPTIONAL, id="optional omitted"),
+            pytest.param(PipeIOContractWireNodes.OUTPUT_FORCED, id="an input's marker"),
+            pytest.param(PipeIOContractWireNodes.OUTPUT_PLAIN_AND_OPTIONAL, id="plain and optional"),
+            pytest.param(PipeIOContractWireNodes.OUTPUT_OPTIONAL_DENIED, id="marked optional and not optional"),
+            pytest.param(PipeIOContractWireNodes.OUTPUT_TOLERANT_AND_NOT_OPTIONAL, id="tolerant and not optional"),
+            pytest.param(PipeIOContractWireNodes.OUTPUT_VARIABLE_TOLERANT, id="variable marked tolerant"),
             pytest.param(PipeIOContractWireNodes.OUTPUT_WITHOUT_SCHEMA, id="output without a payload schema"),
             pytest.param(PipeIOContractWireNodes.OUTPUT_FIXED_WITHOUT_COUNT, id="fixed without a count"),
             pytest.param(PipeIOContractWireNodes.OUTPUT_FIXED_OPTIONAL, id="fixed marked optional"),
@@ -199,3 +221,11 @@ class TestPipeIOContractsProtocolModels:
         assert output.multiplicity is IOMultiplicity.SINGLE
         assert output.item_count is None
         assert output.optional is True
+        assert output.presence is OutputPresenceMarker.OPTIONAL
+        assert output.presence.may_be_absent is True
+        assert output.presence.is_tolerant is False
+        tolerant = PipeOutputContract.model_validate(PipeIOContractWireNodes.OUTPUT_SINGLE_TOLERANT)
+        assert tolerant.presence is OutputPresenceMarker.TOLERANT
+        assert tolerant.presence.may_be_absent is True
+        assert tolerant.presence.is_tolerant is True
+        assert tolerant.model_dump(mode="json") == PipeIOContractWireNodes.OUTPUT_SINGLE_TOLERANT

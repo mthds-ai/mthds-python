@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **The absence document**: `mthds.protocol.absence` types the document that MTHDS standard `13.0.0` writes wherever the content of an absent value would stand. `is_absence_document(value)` says whether a decoded JSON value is one, from its `_absent: true` alone. `AbsenceDocument` reads and writes it, with its `kind` (`AbsenceKind`: `declared_absent`, `skipped`, `not_provided`, `failed`), its `reason`, the `problem` of a tolerated failure and the `upstream` absence that caused a skip, an `Absence`, whose chain ends at `origin`. A kind the package does not know reads as the string received.
+- **`tolerable` on each error code**: `CodeSpec.tolerable` says whether the output marker `??` turns a failure with that code into an absence, and `is_tolerable_code(code, extension_entries)` (`mthds.protocol.problem.tolerance`) asks it from any code, an extension registry's included. A code that no registry states is not tolerable.
+- **`Problem.without_status()`**: a copy of a problem without its `status`, the form it takes inside an absence document.
+
+### Changed
+
+- **An output contract states its presence marker (Breaking)**: `PipeOutputContract` requires `presence`, an `OutputPresenceMarker` (`plain`, `optional`, `tolerant`, the word for `??`), and `optional` must be true exactly when it is not `plain`. `PresenceMarker` stays the type of an input's marker (`plain`, `optional`, `force`), so neither side accepts the other's word. A contract from a runner built before `13.0.0` has no `presence` on its output and fails the parse.
+- **Standard version `13.0.0` and core error registry `13.0.0` (Breaking)**: `MTHDS_STANDARD_VERSION` moves from `12.0.0` to `13.0.0`, so a manifest's `mthds_version` of `>=13.0.0`, as the standard's own example now reads, passes, while one capped below `13.0.0`, such as an exact `12.0.0`, `^12.0.0`, `12.*` or `>=12.0.0, <13.0.0`, no longer does, and `>=12.0.0` still does. `CORE_ERROR_REGISTRY_VERSION` moves with it, the registry being vendored from the standard's `v13.0.0` tag. The rules `13.0.0` adds on the multiplicity of sequences, conditions and batches are the runner's to enforce, and the native set is still the one pinned at `10.0.0`. `PROTOCOL_VERSION` stays at `2.1.0`.
+
 ## [v0.34.0] - 2026-12-25
 
 ### Added

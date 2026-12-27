@@ -1,0 +1,147 @@
+import copy
+import json
+from typing import Any
+
+import pytest
+from pydantic import BaseModel, ValidationError
+
+from mthds.protocol.absence import Absence, AbsenceDocument, AbsenceKind, is_absence_document
+from mthds.protocol.problem.models import Problem
+from mthds.protocol.problem.registry import CoreCode
+from tests.unit.test_data import AbsenceDocuments
+
+
+def _document(base: dict[str, Any], **members: Any) -> dict[str, Any]:
+    """A copy of `base` with `members` replaced, a member given as `...` removed."""
+    document = copy.deepcopy(base)
+    for name, value in members.items():
+        if value is ...:
+            document.pop(name, None)
+        else:
+            document[name] = value
+    return document
+
+
+class _Result(BaseModel):
+    output: AbsenceDocument
+
+
+class TestProtocolAbsence:
+    @pytest.mark.parametrize(
+        ("topic", "wire", "kind"),
+        [
+            ("a declared absence", AbsenceDocuments.DECLARED_ABSENT, AbsenceKind.DECLARED_ABSENT),
+            ("an input left out", AbsenceDocuments.NOT_PROVIDED, AbsenceKind.NOT_PROVIDED),
+            ("the standard's example of a tolerated failure", AbsenceDocuments.FAILED, AbsenceKind.FAILED),
+            ("a value skipped because of a failure", AbsenceDocuments.SKIPPED, AbsenceKind.SKIPPED),
+        ],
+    )
+    def test_a_document_reads_and_writes_back_the_same_members(self, topic: str, wire: dict[str, Any], kind: AbsenceKind) -> None:
+        """Whichever way it is written, a document has the members it was read from, with no `null` and the marker under its wire name."""
+        document = AbsenceDocument.model_validate(wire)
+
+        assert document.kind is kind, topic
+        assert document.as_wire() == wire
+        assert next(iter(document.as_wire())) == "_absent"
+        assert document.model_dump() == wire
+        assert json.loads(document.model_dump_json()) == wire
+        assert _Result(output=document).model_dump(mode="json") == {"output": wire}
+
+    def test_a_tolerated_failure_carries_its_problem(self) -> None:
+        document = AbsenceDocument.model_validate(AbsenceDocuments.FAILED)
+
+        assert document.producing_pipe == "read_group"
+        assert document.problem is not None
+        assert document.problem.code == CoreCode.MODEL_CONTENT_REFUSED
+        assert document.problem.status is None
+        assert document.reason == document.problem.detail
+
+    def test_the_origin_is_the_first_absence_of_the_chain(self) -> None:
+        """The reason a person is shown is that of the absence which nothing caused."""
+        chained = _document(AbsenceDocuments.SKIPPED, upstream=_document(AbsenceDocuments.SKIPPED, _absent=...))
+        document = AbsenceDocument.model_validate(chained)
+
+        assert document.origin.variable_name == "reading"
+        assert document.origin.kind is AbsenceKind.FAILED
+        assert document.origin.problem is not None
+        alone = AbsenceDocument.model_validate(AbsenceDocuments.NOT_PROVIDED)
+        assert alone.origin is alone
+
+    @pytest.mark.parametrize(
+        ("topic", "wire"),
+        [
+            ("no marker", _document(AbsenceDocuments.DECLARED_ABSENT, _absent=...)),
+            ("a false marker", _document(AbsenceDocuments.DECLARED_ABSENT, _absent=False)),
+            ("a marker that is no boolean", _document(AbsenceDocuments.DECLARED_ABSENT, _absent=1)),
+            ("the former marker", _document(AbsenceDocuments.DECLARED_ABSENT, _absent=..., absent=True)),
+            ("no variable name", _document(AbsenceDocuments.DECLARED_ABSENT, variable_name=...)),
+            ("no kind", _document(AbsenceDocuments.DECLARED_ABSENT, kind=...)),
+            ("no reason", _document(AbsenceDocuments.DECLARED_ABSENT, reason=...)),
+            ("a null member", _document(AbsenceDocuments.DECLARED_ABSENT, upstream=None)),
+            ("a null in the upstream", _document(AbsenceDocuments.SKIPPED, upstream={**AbsenceDocuments.UPSTREAM, "producing_pipe": None})),
+            ("a failure without its problem", _document(AbsenceDocuments.FAILED, problem=...)),
+            ("a problem off a failure", _document(AbsenceDocuments.DECLARED_ABSENT, problem=AbsenceDocuments.FAILED["problem"])),
+            ("a problem with a status", _document(AbsenceDocuments.FAILED, problem={**AbsenceDocuments.FAILED["problem"], "status": 422})),
+            ("a skip without its cause", _document(AbsenceDocuments.SKIPPED, upstream=...)),
+            ("a cause off a skip", _document(AbsenceDocuments.FAILED, upstream=AbsenceDocuments.UPSTREAM)),
+            ("a marked upstream", _document(AbsenceDocuments.SKIPPED, upstream=AbsenceDocuments.FAILED)),
+        ],
+    )
+    def test_a_document_that_breaks_a_rule_is_refused(self, topic: str, wire: dict[str, Any]) -> None:
+        assert topic
+        with pytest.raises(ValidationError):
+            AbsenceDocument.model_validate(wire)
+
+    def test_a_kind_the_reader_does_not_know_is_still_an_absence(self) -> None:
+        """The kinds can grow, and what a later one carries is not judged by the rules of the kinds known here."""
+        wire = _document(AbsenceDocuments.FAILED, kind="not_attempted", upstream=AbsenceDocuments.UPSTREAM, position=3)
+
+        assert is_absence_document(wire)
+        document = AbsenceDocument.model_validate(wire)
+        assert document.kind == "not_attempted"
+        assert not isinstance(document.kind, AbsenceKind)
+        assert document.reason == wire["reason"]
+        assert document.model_extra == {"position": 3}
+        assert document.as_wire() == wire
+
+    def test_a_runtime_builds_a_document_from_a_problem(self) -> None:
+        """A problem that has a status gives it up, and an upstream absence is never itself a document."""
+        problem = Problem.model_validate({**AbsenceDocuments.FAILED["problem"], "status": 422})
+        document = AbsenceDocument(
+            _absent=True,
+            variable_name="reading",
+            kind=AbsenceKind.FAILED,
+            reason=problem.detail,
+            producing_pipe="read_group",
+            problem=problem.without_status(),
+        )
+
+        assert document.as_wire() == AbsenceDocuments.FAILED
+        assert problem.status == 422
+        with pytest.raises(ValidationError, match="not an 'AbsenceDocument'"):
+            Absence(variable_name="report", kind=AbsenceKind.SKIPPED, reason="Skipped.", upstream=document)
+
+    @pytest.mark.parametrize(
+        ("topic", "value", "is_absence"),
+        [
+            ("a document", AbsenceDocuments.FAILED, True),
+            ("a marked object that breaks the rules", {"_absent": True}, True),
+            ("a value whose concept has fields of the same names", {"absent": True, "kind": "failed", "reason": "Ill"}, False),
+            ("an upstream absence", AbsenceDocuments.UPSTREAM, False),
+            ("a marker that is not true", {"_absent": False}, False),
+            ("a marker that is the number one", {"_absent": 1}, False),
+            ("a marker that is a string", {"_absent": "true"}, False),
+            ("a list", [AbsenceDocuments.FAILED], False),
+            ("a text", "_absent", False),
+            ("null", None, False),
+        ],
+    )
+    def test_the_marker_alone_tells_an_absence(self, topic: str, value: object, is_absence: bool) -> None:
+        assert is_absence_document(value) is is_absence, topic
+
+    @pytest.mark.parametrize("mode", ["validation", "serialization"])
+    def test_the_json_schema_states_the_members(self, mode: Any) -> None:
+        """A server embedding the model publishes its members under their wire names, not an opaque object."""
+        schema = AbsenceDocument.model_json_schema(mode=mode)
+        assert set(schema["properties"]) == {"_absent", "variable_name", "kind", "reason", "producing_pipe", "problem", "upstream"}
+        assert set(schema["required"]) == {"_absent", "variable_name", "kind", "reason"}
