@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Lists with gaps, `X?[]`**: `mthds.protocol.absence.ListWithGaps[X]` types the content of a list whose items may be absent, as MTHDS standard `14.0.0` defines it: one entry per slot, each an `X` or the `AbsenceDocument` of a missing item. A field annotated with it reads each entry by its `_absent` marker alone, so a gap is never taken for a value that would accept it. `is_absence_document` answers the same for an entry of a decoded array.
+- **`optional_items` on contracts and form descriptors**: `PipeInputContract`, `PipeOutputContract` and the `list` node of the input and output forms (`ListField`, `ListItem`) carry `optional_items`, true exactly for a slot declared `X?[]`. It is written only as `true`. A contract or a node without it reads as `False` and dumps unchanged, so what parsed before still does, and an artifact that writes `false` is refused. The inputs template writes such a slot's signature as `Concept?[]`.
+- **The absence kind `not_attempted`**: `AbsenceKind.NOT_ATTEMPTED` is the gap of an item that a batch never started, because another item failed with a code that stops the batch. It carries no `problem` and no `upstream`. Code that matches exhaustively over `AbsenceKind` must add the arm.
+- **`stops_batch` on each error code**: `CodeSpec.stops_batch` says whether a batch starts no other item once one of its items failed with that code, and `is_batch_stopping_code(code, extension_entries)` (`mthds.protocol.problem.tolerance`) asks it from any code, an extension registry's included. Only a tolerable code stops a batch.
+
+### Changed
+
+- **Standard version `14.0.0` and core error registry `14.0.0` (Breaking)**: `MTHDS_STANDARD_VERSION` moves from `13.0.0` to `14.0.0`, so a manifest's `mthds_version` of `>=14.0.0`, as the standard's own example now reads, passes, while one capped below `14.0.0`, such as an exact `13.0.0`, `^13.0.0`, `13.*` or `>=13.0.0, <14.0.0`, no longer does, and `>=13.0.0` still does. `CORE_ERROR_REGISTRY_VERSION` moves with it, the registry being vendored from the standard's `v14.0.0` tag. What a batch keeps, where `X?[]` may be declared and the guards of a template are the runner's to enforce, and the native set is still the one pinned at `10.0.0`. `PROTOCOL_VERSION` stays at `2.1.0`.
+
 ## [v0.35.0] - 2026-12-27
 
 ### Added

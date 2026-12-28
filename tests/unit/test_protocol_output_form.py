@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from mthds.protocol.input_form import ListField
 from mthds.protocol.output_form import OutputForm, PipeOutputFormDescriptor
 from mthds.protocol.pipe_io_contracts import IOMultiplicity, PipeIOContracts
 from tests.unit.test_data import with_output_presence
@@ -96,6 +97,23 @@ class TestOutputFormProtocolModels:
             PipeOutputFormDescriptor.model_validate({"field": {**node, "presence": "plain"}})
         with pytest.raises(ValidationError):
             PipeOutputFormDescriptor.model_validate({"field": {**node, "gating": True}})
+
+    def test_a_list_with_gaps_states_its_optional_items(self) -> None:
+        """The output's `list` node carries `optional_items: true`, and never `false`."""
+        node = {
+            "kind": "list",
+            "name": "output",
+            "concept_ref": "native.Text",
+            "required": True,
+            "item": {"kind": "prose", "concept_ref": "native.Text", "required": True},
+            "optional_items": True,
+        }
+        descriptor = PipeOutputFormDescriptor.model_validate({"field": node})
+        assert isinstance(descriptor.field, ListField)
+        assert descriptor.field.optional_items is True
+        assert descriptor.model_dump(mode="json") == {"field": node}
+        with pytest.raises(ValidationError, match="optional_items: false"):
+            PipeOutputFormDescriptor.model_validate({"field": {**node, "optional_items": False}})
 
     def test_rejects_an_unknown_member_and_an_input_form_shape(self) -> None:
         """Closed shape, and `fields` is the input form's shape: a pipe has exactly one output."""

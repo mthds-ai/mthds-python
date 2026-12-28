@@ -1,8 +1,9 @@
 """The absence document: what stands where a value's content would, when the value is absent, and says why.
 
 Mirrors "The Absence Document" of the standard's CLI I/O contract (`docs/spec/cli-io-contract.md`,
-MTHDS standard `13.0.0`). Nothing here is specific to a method's main output: the document stands
-wherever the content of an absent value would.
+MTHDS standard `14.0.0`). Nothing here is specific to a method's main output: the document stands
+wherever the content of an absent value would, and in a list declared `X?[]` it is a gap, standing in
+the slot of an item that is missing.
 
 **Tell an absence from a value with `is_absence_document`**, on the decoded JSON alone. An object is
 an absence document exactly when it holds `_absent` with the value `true`. No value holds that key,
@@ -16,6 +17,9 @@ without a `status`; and `upstream` exactly when `kind` is `skipped`, without `_a
 where the page lets the document grow: a kind it does not define stays the plain string received, with
 whatever members it came with, and an undeclared member is kept in `model_extra`.
 
+**Type a list that may have gaps with `ListWithGaps`**, whose entries are each a value or an
+`AbsenceDocument`. In a decoded list, `is_absence_document` tells the gaps from the values.
+
 **Write it with `as_wire()`**, or with `model_dump`, which gives the same members less those a caller
 leaves out, and refuses a value nested past pydantic's own depth limit of a few hundred levels.
 """
@@ -23,9 +27,9 @@ leaves out, and refuses a value nested past pydantic's own depth limit of a few 
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Any, Final, Literal, Self, TypeGuard, cast
+from typing import Annotated, Any, Final, Literal, Self, TypeAlias, TypeGuard, TypeVar, cast
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Discriminator, Field, Tag, field_validator, model_validator
 from typing_extensions import override
 
 from mthds.protocol.problem.models import Problem
@@ -45,10 +49,15 @@ class AbsenceKind(StrEnum):
     """The pipe or the binding step that gives the value was skipped, since a value it needs was absent."""
 
     NOT_PROVIDED = "not_provided"
-    """The caller left out an optional input."""
+    """The caller left out an optional input, or an item of a list it sent for an input declared `X?[]`."""
 
     FAILED = "failed"
     """The pipe failed, and an output declared `??` tolerated the failure."""
+
+    NOT_ATTEMPTED = "not_attempted"
+    """The item of a batch was never started, because another item failed with a code that stops the batch
+    (`mthds.protocol.problem.tolerance.is_batch_stopping_code`). Only a gap in a list has this kind. The
+    problem is that of the item that failed, in the same list."""
 
     @property
     def carries_problem(self) -> bool:
@@ -56,7 +65,7 @@ class AbsenceKind(StrEnum):
         match self:
             case AbsenceKind.FAILED:
                 return True
-            case AbsenceKind.DECLARED_ABSENT | AbsenceKind.SKIPPED | AbsenceKind.NOT_PROVIDED:
+            case AbsenceKind.DECLARED_ABSENT | AbsenceKind.SKIPPED | AbsenceKind.NOT_PROVIDED | AbsenceKind.NOT_ATTEMPTED:
                 return False
 
     @property
@@ -65,7 +74,7 @@ class AbsenceKind(StrEnum):
         match self:
             case AbsenceKind.SKIPPED:
                 return True
-            case AbsenceKind.DECLARED_ABSENT | AbsenceKind.NOT_PROVIDED | AbsenceKind.FAILED:
+            case AbsenceKind.DECLARED_ABSENT | AbsenceKind.NOT_PROVIDED | AbsenceKind.FAILED | AbsenceKind.NOT_ATTEMPTED:
                 return False
 
 
@@ -73,7 +82,7 @@ class Absence(WirePart):
     """What an absence says: the members of an absence document except `_absent`, which is the form `upstream` holds."""
 
     variable_name: str
-    """The name of the value that is absent."""
+    """The name of the value that is absent. In a gap that a batch left, the name the batch stored its list under."""
 
     kind: Annotated[AbsenceKind | str, Field(union_mode="left_to_right")]
     """How the value came to be absent. A kind the standard does not define reads as the plain string
@@ -84,7 +93,8 @@ class Absence(WirePart):
     `detail` of `problem`. To tell a person why a value is absent, show the `reason` of `origin`."""
 
     producing_pipe: str | None = None
-    """The code of the pipe whose output is absent, when a pipe left the value absent."""
+    """The code of the pipe whose output is absent, when a pipe left the value absent. In a gap that a
+    batch left, the pipe the batch ran for the item."""
 
     problem: Problem | None = None
     """The failure that was tolerated, in the view of whoever reads the run's result, exactly when
@@ -161,9 +171,35 @@ class AbsenceDocument(Absence):
 def is_absence_document(value: object) -> TypeGuard[dict[str, Any]]:
     """Whether a decoded JSON value is an absence document: an object holding `_absent` with the value `true`.
 
-    It reads nothing else, so an absence whose kind this package does not know, or whose members break
-    a rule of the page, is still an absence and never mistaken for a value.
+    Asked of an entry of a list declared `X?[]`, it says whether the entry is a gap. It reads nothing
+    else, so an absence whose kind this package does not know, or whose members break a rule of the
+    page, is still an absence and never mistaken for a value.
     """
     if not isinstance(value, dict):
         return False
     return cast("dict[str, Any]", value).get(ABSENCE_KEY) is True
+
+
+def _entry_tag(entry: object) -> str:
+    """Which side of `ListWithGaps` an entry is on, by the marker alone, whether the entry is decoded JSON or already a model."""
+    if isinstance(entry, AbsenceDocument) or is_absence_document(entry):
+        return "gap"
+    return "value"
+
+
+ItemT = TypeVar("ItemT")
+
+ListWithGaps: TypeAlias = list[
+    Annotated[
+        Annotated[ItemT, Tag("value")] | Annotated[AbsenceDocument, Tag("gap")],
+        Discriminator(_entry_tag),
+    ]
+]
+"""The content of a list declared `X?[]`, written `ListWithGaps[X]`: one entry per slot, each an `X` or
+the `AbsenceDocument` of a missing item, whose `origin` holds the reason to show.
+
+A field annotated with it reads each entry by the marker alone. A plain union of the two would not: an
+`X` whose fields are all optional, or that admits unknown members, may accept an absence document as a
+value. Tell the entries apart with `isinstance(entry, AbsenceDocument)`; the index of an entry is the
+position of its item.
+"""
