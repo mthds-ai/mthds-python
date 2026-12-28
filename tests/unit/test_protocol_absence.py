@@ -3,9 +3,9 @@ import json
 from typing import Any
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
-from mthds.protocol.absence import Absence, AbsenceDocument, AbsenceKind, is_absence_document
+from mthds.protocol.absence import Absence, AbsenceDocument, AbsenceKind, ListWithGaps, is_absence_document
 from mthds.protocol.problem.models import Problem
 from mthds.protocol.problem.registry import CoreCode
 from tests.unit.test_data import AbsenceDocuments
@@ -26,6 +26,18 @@ class _Result(BaseModel):
     output: AbsenceDocument
 
 
+class _Reading(BaseModel):
+    """A concept no field of which is required, and which admits unknown members: read alone, it accepts an absence document."""
+
+    model_config = ConfigDict(extra="allow")
+
+    readings: list[str] | None = None
+
+
+class _ListResult(BaseModel):
+    output: ListWithGaps[_Reading]
+
+
 class TestProtocolAbsence:
     @pytest.mark.parametrize(
         ("topic", "wire", "kind"),
@@ -34,6 +46,7 @@ class TestProtocolAbsence:
             ("an input left out", AbsenceDocuments.NOT_PROVIDED, AbsenceKind.NOT_PROVIDED),
             ("the standard's example of a tolerated failure", AbsenceDocuments.FAILED, AbsenceKind.FAILED),
             ("a value skipped because of a failure", AbsenceDocuments.SKIPPED, AbsenceKind.SKIPPED),
+            ("an item a stopped batch never started", AbsenceDocuments.NOT_ATTEMPTED, AbsenceKind.NOT_ATTEMPTED),
         ],
     )
     def test_a_document_reads_and_writes_back_the_same_members(self, topic: str, wire: dict[str, Any], kind: AbsenceKind) -> None:
@@ -84,6 +97,8 @@ class TestProtocolAbsence:
             ("a problem with a status", _document(AbsenceDocuments.FAILED, problem={**AbsenceDocuments.FAILED["problem"], "status": 422})),
             ("a skip without its cause", _document(AbsenceDocuments.SKIPPED, upstream=...)),
             ("a cause off a skip", _document(AbsenceDocuments.FAILED, upstream=AbsenceDocuments.UPSTREAM)),
+            ("a problem on an item never started", _document(AbsenceDocuments.NOT_ATTEMPTED, problem=AbsenceDocuments.FAILED["problem"])),
+            ("a cause on an item never started", _document(AbsenceDocuments.NOT_ATTEMPTED, upstream=AbsenceDocuments.UPSTREAM)),
             ("a marked upstream", _document(AbsenceDocuments.SKIPPED, upstream=AbsenceDocuments.FAILED)),
         ],
     )
@@ -94,11 +109,11 @@ class TestProtocolAbsence:
 
     def test_a_kind_the_reader_does_not_know_is_still_an_absence(self) -> None:
         """The kinds can grow, and what a later one carries is not judged by the rules of the kinds known here."""
-        wire = _document(AbsenceDocuments.FAILED, kind="not_attempted", upstream=AbsenceDocuments.UPSTREAM, position=3)
+        wire = _document(AbsenceDocuments.FAILED, kind="withdrawn", upstream=AbsenceDocuments.UPSTREAM, position=3)
 
         assert is_absence_document(wire)
         document = AbsenceDocument.model_validate(wire)
-        assert document.kind == "not_attempted"
+        assert document.kind == "withdrawn"
         assert not isinstance(document.kind, AbsenceKind)
         assert document.reason == wire["reason"]
         assert document.model_extra == {"position": 3}
@@ -174,3 +189,32 @@ class TestProtocolAbsence:
         schema = AbsenceDocument.model_json_schema(mode=mode)
         assert set(schema["properties"]) == {"_absent", "variable_name", "kind", "reason", "producing_pipe", "problem", "upstream"}
         assert set(schema["required"]) == {"_absent", "variable_name", "kind", "reason"}
+
+    def test_a_list_with_gaps_reads_each_entry_by_its_marker(self) -> None:
+        """Every slot keeps its place, a gap is never read as a value that would accept it, and the list dumps back unchanged."""
+        wire = [{"readings": ["1204"]}, AbsenceDocuments.FAILED, {}, AbsenceDocuments.NOT_ATTEMPTED, {"absent": True, "kind": "failed"}]
+        result = _ListResult.model_validate({"output": wire})
+
+        assert [isinstance(entry, AbsenceDocument) for entry in result.output] == [is_absence_document(entry) for entry in wire]
+        assert [type(entry) for entry in result.output] == [_Reading, AbsenceDocument, _Reading, AbsenceDocument, _Reading]
+        assert result.model_dump(mode="json", exclude_unset=True) == {"output": wire}
+        assert _ListResult.model_validate_json(result.model_dump_json()) == result
+
+    @pytest.mark.parametrize("mode", ["validation", "serialization"])
+    def test_the_json_schema_of_a_list_with_gaps_accepts_a_gap_the_value_accepts_too(self, mode: Any) -> None:
+        """The standard's page publishes an entry as `anyOf` the two, the value first: `oneOf` refuses a gap that both branches match."""
+        items = _ListResult.model_json_schema(mode=mode)["properties"]["output"]["items"]
+        assert items == {"anyOf": [{"$ref": "#/$defs/_Reading"}, {"$ref": "#/$defs/AbsenceDocument"}]}
+
+    def test_a_list_with_gaps_is_built_from_models(self) -> None:
+        gap = AbsenceDocument.model_validate(AbsenceDocuments.NOT_ATTEMPTED)
+        result = _ListResult(output=[_Reading(readings=["1204"]), gap])
+
+        assert result.output[1] is gap
+        assert result.model_dump(mode="json") == {"output": [{"readings": ["1204"]}, AbsenceDocuments.NOT_ATTEMPTED]}
+
+    def test_a_gap_that_breaks_a_rule_is_refused_as_a_gap(self) -> None:
+        """A marked entry is a gap whatever else it holds, so the refusal names the gap's fault and never tries it as a value."""
+        with pytest.raises(ValidationError) as caught:
+            _ListResult.model_validate({"output": [{}, _document(AbsenceDocuments.NOT_ATTEMPTED, reason=...)]})
+        assert [error["loc"] for error in caught.value.errors()] == [("output", 1, "gap", "reason")]

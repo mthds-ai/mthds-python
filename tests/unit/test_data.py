@@ -245,6 +245,58 @@ class InputFormWireNodes:
         "item": {"kind": "text", "required": True},
         "item_count": 1,
     }
+    LIST_COUNT_WITH_OPTIONAL_ITEMS: ClassVar[dict[str, Any]] = {
+        "kind": "list",
+        "name": "two",
+        "required": True,
+        "presence": "plain",
+        "gating": True,
+        "item": {"kind": "text", "required": True},
+        "item_count": 2,
+        "optional_items": True,
+    }
+    OPTIONAL_LIST_WITH_OPTIONAL_ITEMS: ClassVar[dict[str, Any]] = {
+        "kind": "list",
+        "name": "tags",
+        "required": False,
+        "presence": "optional",
+        "gating": False,
+        "item": {"kind": "text", "required": True},
+        "optional_items": True,
+    }
+    OPTIONAL_ITEMS_FALSE: ClassVar[dict[str, Any]] = {
+        "kind": "list",
+        "name": "tags",
+        "required": True,
+        "presence": "plain",
+        "gating": False,
+        "item": {"kind": "text", "required": True},
+        "optional_items": False,
+    }
+    OPTIONAL_ITEMS_ON_ANOTHER_KIND: ClassVar[dict[str, Any]] = {
+        "kind": "text",
+        "name": "title",
+        "required": True,
+        "presence": "plain",
+        "gating": True,
+        "optional_items": True,
+    }
+    NESTED_OPTIONAL_ITEMS: ClassVar[dict[str, Any]] = {
+        "kind": "object",
+        "name": "widget",
+        "required": True,
+        "presence": "plain",
+        "gating": True,
+        "fields": [{"kind": "list", "name": "tags", "required": True, "item": {"kind": "text", "required": True}, "optional_items": True}],
+    }
+    ITEM_WITH_OPTIONAL_ITEMS: ClassVar[dict[str, Any]] = {
+        "kind": "list",
+        "name": "rows",
+        "required": True,
+        "presence": "plain",
+        "gating": False,
+        "item": {"kind": "list", "required": True, "item": {"kind": "text", "required": True}, "optional_items": True},
+    }
     REQUIRED_WITH_DEFAULT: ClassVar[dict[str, Any]] = {"kind": "text", "name": "motto", "required": True, "default_value": "carpe diem"}
     HINT_VALUE_NOT_A_STRING: ClassVar[dict[str, Any]] = {"kind": "text", "name": "headline", "required": True, "hints": {"intent": 3}}
     NESTED_UNKNOWN_MEMBER: ClassVar[dict[str, Any]] = {
@@ -379,6 +431,16 @@ class InputFormWireNodes:
         "presence": "plain",
         "gating": False,
         "item": {"kind": "prose", "concept_ref": "native.Text", "required": True},
+    }
+    LIST_WITH_GAPS: ClassVar[dict[str, Any]] = {
+        "kind": "list",
+        "name": "tags",
+        "concept_ref": "native.Text",
+        "required": True,
+        "presence": "plain",
+        "gating": False,
+        "item": {"kind": "prose", "concept_ref": "native.Text", "required": True},
+        "optional_items": True,
     }
     NUMBER_WITH_INTEGRAL_BOUNDS: ClassVar[dict[str, Any]] = {
         "kind": "number",
@@ -731,6 +793,10 @@ class PipeIOContractWireNodes:
         "item_count": 3,
         "json_schema": {"type": "array", "items": _TEXT_SCHEMA, "minItems": 3, "maxItems": 3},
     }
+    INPUT_SINGLE_WITH_OPTIONAL_ITEMS: ClassVar[dict[str, Any]] = {**INPUT_TOLERANT, "presence": "plain", "optional_items": True}
+    INPUT_FIXED_WITH_OPTIONAL_ITEMS: ClassVar[dict[str, Any]] = {**INPUT_FIXED_FORCED, "presence": "plain", "optional_items": True}
+    INPUT_VARIABLE_OPTIONAL_WITH_OPTIONAL_ITEMS: ClassVar[dict[str, Any]] = {**INPUT_VARIABLE_OPTIONAL, "optional_items": True}
+    INPUT_OPTIONAL_ITEMS_NULL: ClassVar[dict[str, Any]] = {**INPUT_VARIABLE_OPTIONAL, "presence": "plain", "optional_items": None}
     OUTPUT_UNKNOWN_MEMBER: ClassVar[dict[str, Any]] = {**_OUTPUT, "gating": False}
     OUTPUT_WITHOUT_PRESENCE: ClassVar[dict[str, Any]] = {key: value for key, value in _OUTPUT.items() if key != "presence"}
     OUTPUT_WITHOUT_OPTIONAL: ClassVar[dict[str, Any]] = {key: value for key, value in _OUTPUT.items() if key != "optional"}
@@ -746,6 +812,16 @@ class PipeIOContractWireNodes:
     payload."""
     OUTPUT_ITEM_COUNT_MISSING: ClassVar[dict[str, Any]] = {key: value for key, value in _OUTPUT.items() if key != "item_count"}
     OUTPUT_FIXED_WITHOUT_COUNT: ClassVar[dict[str, Any]] = {**_OUTPUT, "multiplicity": "fixed"}
+    OUTPUT_SINGLE_WITH_OPTIONAL_ITEMS: ClassVar[dict[str, Any]] = {**_OUTPUT, "optional_items": True}
+    OUTPUT_FIXED_WITH_OPTIONAL_ITEMS: ClassVar[dict[str, Any]] = {**_OUTPUT, "multiplicity": "fixed", "item_count": 3, "optional_items": True}
+    OUTPUT_VARIABLE_OPTIONAL_WITH_OPTIONAL_ITEMS: ClassVar[dict[str, Any]] = {
+        **_OUTPUT,
+        "multiplicity": "variable",
+        "presence": "optional",
+        "optional": True,
+        "optional_items": True,
+    }
+    OUTPUT_OPTIONAL_ITEMS_NOT_A_BOOLEAN: ClassVar[dict[str, Any]] = {**_OUTPUT, "multiplicity": "variable", "optional_items": 1}
     OUTPUT_FIXED_OPTIONAL: ClassVar[dict[str, Any]] = {
         "concept_ref": "legal.Clause",
         "multiplicity": "fixed",
@@ -759,6 +835,33 @@ class PipeIOContractWireNodes:
 
     # Accepted.
     ENTRY_WITHOUT_DECLARED_INPUTS: ClassVar[dict[str, Any]] = {"inputs": {}, "output": _OUTPUT}
+    # The page's own example of an input authored `legal.Clause?[]`.
+    INPUT_LIST_WITH_GAPS: ClassVar[dict[str, Any]] = {
+        "concept_ref": "legal.Clause",
+        "presence": "plain",
+        "multiplicity": "variable",
+        "item_count": None,
+        "optional_items": True,
+        "json_schema": {
+            "type": "array",
+            "items": {
+                "anyOf": [
+                    {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
+                    {
+                        "type": "object",
+                        "properties": {
+                            "_absent": {"const": True},
+                            "variable_name": {"type": "string"},
+                            "kind": {"type": "string"},
+                            "reason": {"type": "string"},
+                        },
+                        "required": ["_absent", "variable_name", "kind", "reason"],
+                    },
+                ]
+            },
+        },
+    }
+    OUTPUT_LIST_WITH_GAPS: ClassVar[dict[str, Any]] = {**_OUTPUT, "multiplicity": "variable", "optional_items": True}
     OUTPUT_SINGLE_TOLERANT: ClassVar[dict[str, Any]] = {**_OUTPUT, "presence": "tolerant", "optional": True}
     OUTPUT_SINGLE_OPTIONAL: ClassVar[dict[str, Any]] = {
         "concept_ref": "legal.Clause",
@@ -897,6 +1000,19 @@ class SlotSignatureCases:
                 item=TextItem(concept_ref="input_semantics.Thing", required=True),
             ),
             "input_semantics.Thing[]",
+        ),
+        (
+            "a list whose items may be absent carries its marker before the brackets",
+            ListField(
+                name="gappy",
+                concept_ref="input_semantics.Thing",
+                required=True,
+                presence=PresenceMarker.PLAIN,
+                gating=False,
+                item=TextItem(concept_ref="input_semantics.Thing", required=True),
+                optional_items=True,
+            ),
+            "input_semantics.Thing?[]",
         ),
         (
             "a fixed-count list states its count",
@@ -1454,9 +1570,11 @@ class VendoredRegistry:
     REPO_ROOT: ClassVar[Path] = Path(__file__).resolve().parents[2]
     DIRECTORY: ClassVar[Path] = REPO_ROOT / "vendor" / "mthds-error-registry"
     SNAPSHOT_PATH: ClassVar[Path] = DIRECTORY / "mthds-error-registry.json"
+    SCHEMA_PATH: ClassVar[Path] = DIRECTORY / "mthds-error-registry.schema.json"
     SIDECAR_PATH: ClassVar[Path] = DIRECTORY / "source.json"
     GENERATOR_PATH: ClassVar[Path] = REPO_ROOT / "scripts" / "generate_error_registry.py"
     SNAPSHOT: ClassVar[dict[str, Any]] = json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
+    SCHEMA: ClassVar[dict[str, Any]] = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     SIDECAR: ClassVar[dict[str, Any]] = json.loads(SIDECAR_PATH.read_text(encoding="utf-8"))
 
 
@@ -1662,4 +1780,12 @@ class AbsenceDocuments:
         "reason": "The pipe 'write_report' was skipped, since its input 'reading' is absent.",
         "producing_pipe": "write_report",
         "upstream": UPSTREAM,
+    }
+    # The gap of an item that a stopped batch never started, from the page's example of a list with gaps.
+    NOT_ATTEMPTED: ClassVar[dict[str, Any]] = {
+        "_absent": True,
+        "variable_name": "readings",
+        "kind": "not_attempted",
+        "reason": "This item was not started, because the provider's quota ran out on an earlier item.",
+        "producing_pipe": "read_group",
     }

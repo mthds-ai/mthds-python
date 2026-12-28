@@ -3,7 +3,7 @@ from typing import NamedTuple
 import pytest
 
 from mthds.protocol.problem.registry import CORE_CODE_SPECS, CoreCode
-from mthds.protocol.problem.tolerance import is_tolerable_code
+from mthds.protocol.problem.tolerance import is_batch_stopping_code, is_tolerable_code
 from tests.unit.test_data import VendoredRegistry
 
 
@@ -12,13 +12,17 @@ class _ExtensionEntry(NamedTuple):
 
     title: str
     tolerable: bool
+    stops_batch: bool = False
 
 
 _EXTENSION_ENTRIES = {
     "acme.storage.unavailable": _ExtensionEntry(title="Storage down", tolerable=True),
     "acme.config.invalid": _ExtensionEntry(title="Bad configuration", tolerable=False),
+    "acme.billing.credit_exhausted": _ExtensionEntry(title="Credit spent", tolerable=True, stops_batch=True),
+    # An entry that breaks the registry's rule: only a tolerable code may stop a batch.
+    "acme.config.expired": _ExtensionEntry(title="Expired configuration", tolerable=False, stops_batch=True),
     # No extension owns a core code, so what this says of one is ignored.
-    "run.cancelled": _ExtensionEntry(title="Not theirs", tolerable=True),
+    "run.cancelled": _ExtensionEntry(title="Not theirs", tolerable=True, stops_batch=True),
 }
 
 
@@ -47,3 +51,29 @@ class TestProblemTolerance:
 
     def test_an_extension_code_is_not_tolerable_without_its_registry(self) -> None:
         assert is_tolerable_code("acme.storage.unavailable") is False
+
+    def test_every_core_code_says_whether_it_stops_a_batch_as_the_snapshot_states(self) -> None:
+        """An entry that does not state `stops_batch` does not stop one, and only a tolerable code does."""
+        stated = {entry["code"]: entry.get("stops_batch", False) for entry in VendoredRegistry.SNAPSHOT["codes"]}
+        assert {code: spec.stops_batch for code, spec in CORE_CODE_SPECS.items()} == stated
+        assert {code: is_batch_stopping_code(code) for code in CORE_CODE_SPECS} == stated
+        assert {code for code, stops in stated.items() if stops} == {CoreCode.ACCOUNT_QUOTA_EXHAUSTED, CoreCode.PROVIDER_QUOTA_EXHAUSTED}
+        assert all(spec.tolerable for spec in CORE_CODE_SPECS.values() if spec.stops_batch)
+
+    @pytest.mark.parametrize(
+        ("topic", "code", "is_stopping"),
+        [
+            ("a spent quota of the provider", CoreCode.PROVIDER_QUOTA_EXHAUSTED, True),
+            ("a rate limit, which may end while the batch runs", CoreCode.PROVIDER_RATE_LIMITED, False),
+            ("a core code an extension claims to stop a batch", "run.cancelled", False),
+            ("an extension code its registry says stops a batch", "acme.billing.credit_exhausted", True),
+            ("an extension code its registry only tolerates", "acme.storage.unavailable", False),
+            ("an extension code that stops a batch and is not tolerable", "acme.config.expired", False),
+            ("a code no registry holds", "acme.storage.corrupted", False),
+        ],
+    )
+    def test_a_batch_stops_on_what_the_code_s_own_registry_says(self, topic: str, code: str, is_stopping: bool) -> None:
+        assert is_batch_stopping_code(code, _EXTENSION_ENTRIES) is is_stopping, topic
+
+    def test_an_extension_code_stops_no_batch_without_its_registry(self) -> None:
+        assert is_batch_stopping_code("acme.billing.credit_exhausted") is False
