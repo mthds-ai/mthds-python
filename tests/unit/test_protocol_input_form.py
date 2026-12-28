@@ -362,6 +362,12 @@ class TestInputFormProtocolModels:
             pytest.param(InputFormWireNodes.OBJECT_WITHOUT_FIELDS, id="object without fields"),
             pytest.param(InputFormWireNodes.LIST_WITHOUT_ITEM, id="list without item"),
             pytest.param(InputFormWireNodes.LIST_COUNT_OF_ONE, id="list with item_count 1"),
+            pytest.param(InputFormWireNodes.LIST_COUNT_WITH_OPTIONAL_ITEMS, id="optional items on a fixed count"),
+            pytest.param(InputFormWireNodes.OPTIONAL_LIST_WITH_OPTIONAL_ITEMS, id="optional items on a slot marked optional"),
+            pytest.param(InputFormWireNodes.OPTIONAL_ITEMS_FALSE, id="false optional items"),
+            pytest.param(InputFormWireNodes.OPTIONAL_ITEMS_ON_ANOTHER_KIND, id="optional items on another kind"),
+            pytest.param(InputFormWireNodes.NESTED_OPTIONAL_ITEMS, id="optional items on a nested field"),
+            pytest.param(InputFormWireNodes.ITEM_WITH_OPTIONAL_ITEMS, id="optional items on a list's item"),
             pytest.param(InputFormWireNodes.REQUIRED_WITH_DEFAULT, id="required with a default_value"),
             pytest.param(InputFormWireNodes.HINT_VALUE_NOT_A_STRING, id="hint value that is not a string"),
             pytest.param(InputFormWireNodes.NESTED_UNKNOWN_MEMBER, id="unknown member on a nested node"),
@@ -434,6 +440,12 @@ class TestInputFormProtocolModels:
         dumped = tags.model_dump()
         assert "name" not in dumped["item"]
         assert dumped == InputFormWireNodes.ITEM_WITHOUT_NAME
+        assert tags.optional_items is False
+
+        gappy = PipeInputFormDescriptor.model_validate({"fields": [InputFormWireNodes.LIST_WITH_GAPS]}).fields[0]
+        assert isinstance(gappy, ListField)
+        assert gappy.optional_items is True
+        assert gappy.model_dump(mode="json") == InputFormWireNodes.LIST_WITH_GAPS
 
         stars_descriptor = PipeInputFormDescriptor.model_validate({"fields": [InputFormWireNodes.NUMBER_WITH_INTEGRAL_BOUNDS]})
         stars = stars_descriptor.fields[0]

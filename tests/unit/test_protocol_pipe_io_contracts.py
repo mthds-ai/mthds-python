@@ -172,6 +172,10 @@ class TestPipeIOContractsProtocolModels:
             pytest.param(PipeIOContractWireNodes.INPUT_TOLERANT, id="an output's marker"),
             pytest.param(PipeIOContractWireNodes.INPUT_VARIABLE_OPTIONAL, id="variable marked optional"),
             pytest.param(PipeIOContractWireNodes.INPUT_FIXED_FORCED, id="fixed marked forced"),
+            pytest.param(PipeIOContractWireNodes.INPUT_SINGLE_WITH_OPTIONAL_ITEMS, id="optional items on a single slot"),
+            pytest.param(PipeIOContractWireNodes.INPUT_FIXED_WITH_OPTIONAL_ITEMS, id="optional items on a fixed count"),
+            pytest.param(PipeIOContractWireNodes.INPUT_VARIABLE_OPTIONAL_WITH_OPTIONAL_ITEMS, id="optional items on a slot marked optional"),
+            pytest.param(PipeIOContractWireNodes.INPUT_OPTIONAL_ITEMS_NULL, id="null optional items"),
         ],
     )
     def test_input_contract_is_a_closed_shape(self, node: dict[str, Any]) -> None:
@@ -194,6 +198,10 @@ class TestPipeIOContractsProtocolModels:
             pytest.param(PipeIOContractWireNodes.OUTPUT_ITEM_COUNT_MISSING, id="item_count omitted"),
             pytest.param(PipeIOContractWireNodes.OUTPUT_FIXED_WITHOUT_COUNT, id="fixed without a count"),
             pytest.param(PipeIOContractWireNodes.OUTPUT_FIXED_OPTIONAL, id="fixed marked optional"),
+            pytest.param(PipeIOContractWireNodes.OUTPUT_SINGLE_WITH_OPTIONAL_ITEMS, id="optional items on a single output"),
+            pytest.param(PipeIOContractWireNodes.OUTPUT_FIXED_WITH_OPTIONAL_ITEMS, id="optional items on a fixed count"),
+            pytest.param(PipeIOContractWireNodes.OUTPUT_VARIABLE_OPTIONAL_WITH_OPTIONAL_ITEMS, id="optional items on an output marked optional"),
+            pytest.param(PipeIOContractWireNodes.OUTPUT_OPTIONAL_ITEMS_NOT_A_BOOLEAN, id="optional items that are no boolean"),
         ],
     )
     def test_output_contract_is_a_closed_shape(self, node: dict[str, Any]) -> None:
@@ -230,3 +238,57 @@ class TestPipeIOContractsProtocolModels:
         assert tolerant.presence.may_be_absent is True
         assert tolerant.presence.is_tolerant is True
         assert tolerant.model_dump(mode="json") == PipeIOContractWireNodes.OUTPUT_SINGLE_TOLERANT
+
+    def test_a_list_with_gaps_states_its_optional_items(self) -> None:
+        """`optional_items` rides the wire as `true` on both sides, and the slot is otherwise that of an open list."""
+        wire = {"inputs": {"clauses": PipeIOContractWireNodes.INPUT_LIST_WITH_GAPS}, "output": PipeIOContractWireNodes.OUTPUT_LIST_WITH_GAPS}
+        contract = PipeIOContract.model_validate(wire)
+
+        assert contract.inputs["clauses"].optional_items is True
+        assert contract.inputs["clauses"].multiplicity is IOMultiplicity.VARIABLE
+        assert contract.output.optional_items is True
+        assert contract.output.optional is False
+        assert contract.model_dump(mode="json") == wire
+        assert json.loads(contract.model_dump_json()) == wire
+
+    def test_a_contract_without_optional_items_reads_as_false_and_never_dumps_it(self) -> None:
+        """A contract written before the member existed dumps unchanged, and so does one an engine builds with `False`."""
+        for contract in _CONTRACTS.values():
+            assert contract.output.optional_items is False
+            assert not any(slot.optional_items for slot in contract.inputs.values())
+        built = PipeOutputContract(
+            concept_ref="legal.Clause",
+            multiplicity=IOMultiplicity.VARIABLE,
+            item_count=None,
+            optional_items=False,
+            presence=OutputPresenceMarker.PLAIN,
+            optional=False,
+            json_schema={},
+        )
+        assert built.model_dump(mode="json") == {
+            "concept_ref": "legal.Clause",
+            "multiplicity": "variable",
+            "item_count": None,
+            "presence": "plain",
+            "optional": False,
+            "json_schema": {},
+        }
+
+    @pytest.mark.parametrize("side", ["input", "output"])
+    def test_a_wire_contract_never_writes_false_optional_items(self, side: str) -> None:
+        entry: dict[str, Any] = {
+            "inputs": {"clauses": {**PipeIOContractWireNodes.INPUT_LIST_WITH_GAPS}},
+            "output": {**PipeIOContractWireNodes.OUTPUT_LIST_WITH_GAPS},
+        }
+        slot = entry["output"] if side == "output" else entry["inputs"]["clauses"]
+        slot["optional_items"] = False
+        with pytest.raises(ValidationError, match="optional_items: false"):
+            PipeIOContract.model_validate(entry)
+
+    @pytest.mark.parametrize("model", [PipeInputContract, PipeOutputContract])
+    def test_the_json_schema_offers_optional_items_as_true_alone(self, model: type[BaseModel]) -> None:
+        """The published schema is the wire's, in both modes: `optional_items` is not required, and only `true`."""
+        schema = model.model_json_schema(mode="serialization")
+        assert schema == model.model_json_schema(mode="validation")
+        assert schema["properties"]["optional_items"] == {"const": True, "title": "Optional Items", "type": "boolean"}
+        assert set(schema["required"]) == set(model.model_fields) - {"optional_items"}

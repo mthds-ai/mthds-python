@@ -169,10 +169,11 @@ def project_concept_comments(*, descriptor: PipeInputFormDescriptor) -> dict[str
 
 
 def format_slot_signature(*, field: InputFormField) -> str:
-    """The io-ref notation for one declared slot — `Concept`, `Concept[]`, `Concept[2]`, `Concept?`, `Concept!`.
+    """The io-ref notation for one declared slot — `Concept`, `Concept[]`, `Concept?[]`, `Concept[2]`, `Concept?`, `Concept!`.
 
     Rebuilt from the descriptor, because that is all a client projection has: the concept reference,
-    the multiplicity the `list` node states, and the authored presence marker.
+    the multiplicity the `list` node states with whether its items may be absent, and the authored
+    presence marker.
     """
     presence = field.presence or PresenceMarker.PLAIN
     concept_ref = field.concept_ref or ""
@@ -180,12 +181,12 @@ def format_slot_signature(*, field: InputFormField) -> str:
 
 
 def _multiplicity_suffix(*, field: InputFormField) -> str:
-    """The io-ref plurality suffix: none for a single slot, `[]` for a variable list, `[N]` for a fixed one."""
+    """The io-ref plurality suffix: none for a single slot, `[]` for a variable list, `?[]` when its items may be absent, `[N]` for a fixed one."""
     match field.kind:
         case FieldKind.LIST:
-            if field.item_count is None:
-                return "[]"
-            return f"[{field.item_count}]"
+            if field.item_count is not None:
+                return f"[{field.item_count}]"
+            return "?[]" if field.optional_items else "[]"
         case (
             FieldKind.TEXT
             | FieldKind.PROSE

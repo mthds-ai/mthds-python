@@ -1,4 +1,4 @@
-"""Wire models for the input-form descriptor — mirrors `docs/spec/input-form-descriptor.md` (the standard's normative page, MTHDS standard `13.0.0`).
+"""Wire models for the input-form descriptor — mirrors `docs/spec/input-form-descriptor.md` (the standard's normative page, MTHDS standard `14.0.0`).
 
     input_form : InputForm = dict[pipe_ref, PipeInputFormDescriptor]
         PipeInputFormDescriptor.fields : list[InputFormField], in authored input order
@@ -75,6 +75,8 @@ so a plain `model_dump()` reproduces the wire without the caller reaching for
 `exclude_none` — which would also strip the contract's `item_count: null`, which must stay.
 The contrast is deliberate on both sides: the descriptor's `ListField.item_count` is present
 exactly on a fixed `[N]` slot and absent otherwise, where the contract carries `null`.
+`ListField.optional_items` follows the contract's own rule: `true` on a `Concept?[]`, and absent
+otherwise, never `false`.
 The rule binds the intake too: a wire node spelling absence as an explicit `null` (`title: null`,
 `item_count: null` on a variable list) is non-canonical and fails the parse, with `default_value`
 the one carve-out — its `null` IS "no default" per the page. Programmatic construction is exempt:
@@ -101,7 +103,7 @@ from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler, Seriali
 from typing_extensions import override
 
 from mthds.protocol.file_formats import FileClass, FileFormat
-from mthds.protocol.pipe_io_contracts import PresenceMarker
+from mthds.protocol.pipe_io_contracts import OptionalItems, PresenceMarker, check_no_false_optional_items, without_false_optional_items
 from mthds.protocol.problem.json_types import JsonInteger, JsonNumber
 
 if TYPE_CHECKING:
@@ -200,8 +202,11 @@ date, a date-time or a time. Never a boolean, and never a string standing for a 
 
 
 def _drop_absent(dumped: dict[str, Any]) -> dict[str, Any]:
-    """The wire form of a dumped model: every slot that does not apply (`None`) left out, applicable falsy values kept."""
-    return {slot: value for slot, value in dumped.items() if value is not None}
+    """The wire form of a dumped model: every slot that does not apply left out, applicable falsy values kept.
+
+    A slot that does not apply is `None`, or a `list` node's `optional_items` when it is `False`.
+    """
+    return {slot: value for slot, value in without_false_optional_items(dumped).items() if value is not None}
 
 
 class ChoiceOption(BaseModel):
@@ -549,8 +554,16 @@ def _raw_node_label(*, node: dict[str, Any], fallback: str) -> str:
     return fallback
 
 
-def _check_no_explicit_nulls(*, node: dict[str, Any], position: str) -> None:
-    """Reject an explicit `null` in a raw wire node: a slot that does not apply is absent, never `null`.
+def _check_nested_node(*, node: InputFormItemBase, position: str) -> None:
+    """Enforce what a node below the top level never carries: the pipe-slot facts, and `optional_items`, since only a pipe declares `Concept?[]`."""
+    _check_pipe_slot_facts_absent(node=node, position=position)
+    if isinstance(node, ListItem) and node.optional_items:
+        msg = f"{position} carries 'optional_items': only the list of a pipe's own input or output has items that may be absent"
+        raise ValueError(msg)
+
+
+def _check_no_explicit_absences(*, node: dict[str, Any], position: str) -> None:
+    """Reject an explicit `null` in a raw wire node, and an `optional_items: false`: a slot that does not apply is absent.
 
     `default_value` is the one carve-out — its `null` IS "no default" per the page, opaque authored
     content rather than a non-canonical spelling of absence. Recurses through the two structural
@@ -561,6 +574,7 @@ def _check_no_explicit_nulls(*, node: dict[str, Any], position: str) -> None:
         if value is None and slot != "default_value":
             msg = f"{position} carries '{slot}: null': a slot that does not apply to a node is absent from the wire, never null"
             raise ValueError(msg)
+    check_no_false_optional_items(raw=node, position=position)
     raw_members = node.get("fields")
     if isinstance(raw_members, list):
         for raw_member in cast("list[Any]", raw_members):
@@ -569,7 +583,7 @@ def _check_no_explicit_nulls(*, node: dict[str, Any], position: str) -> None:
                 nested_position = (
                     f"Nested {_raw_node_label(node=nested, fallback='field')} of {_raw_node_label(node=node, fallback='an object node')}"
                 )
-                _check_no_explicit_nulls(node=nested, position=nested_position)
+                _check_no_explicit_absences(node=nested, position=nested_position)
     raw_options = node.get("options")
     if isinstance(raw_options, list):
         for index_option, raw_option in enumerate(cast("list[Any]", raw_options)):
@@ -585,7 +599,7 @@ def _check_no_explicit_nulls(*, node: dict[str, Any], position: str) -> None:
     raw_item = node.get("item")
     if isinstance(raw_item, dict):
         item = cast("dict[str, Any]", raw_item)
-        _check_no_explicit_nulls(node=item, position=f"The item of {_raw_node_label(node=node, fallback='a list node')}")
+        _check_no_explicit_absences(node=item, position=f"The item of {_raw_node_label(node=node, fallback='a list node')}")
 
 
 def _check_pipe_slot_facts_stated(*, node: InputFormItemBase, position: str) -> None:
@@ -611,9 +625,9 @@ class ObjectItem(InputFormItemBase):
 
     @model_validator(mode="after")
     def validate_nested_placement(self) -> Self:
-        """A nested field carries neither `presence` nor `gating`: both are facts of the pipe's input slot."""
+        """A nested field carries neither `presence` nor `gating`, which are facts of the pipe's input slot, nor `optional_items`."""
         for nested in self.fields:
-            _check_pipe_slot_facts_absent(node=nested, position=f"Nested field '{nested.name}' of {self.node_label}")
+            _check_nested_node(node=nested, position=f"Nested field '{nested.name}' of {self.node_label}")
         return self
 
 
@@ -621,9 +635,10 @@ class ListItem(InputFormItemBase):
     """`list` — an array of one element type, recursing through its `item`.
 
     An input slot authored `Concept[]` is a `list` with no `item_count`; one authored `Concept[N]`
-    carries `item_count: N`. `Concept[1]` is single — no list framing — so a stated count is always
-    at least 2. `concept_ref` and `refines` name the element concept, and the `item` carries the
-    same `concept_ref`; on a plural node the merged `hints` ride both the list and its item.
+    carries `item_count: N`, and one authored `Concept?[]` carries `optional_items: true`.
+    `Concept[1]` is single — no list framing — so a stated count is always at least 2. `concept_ref`
+    and `refines` name the element concept, and the `item` carries the same `concept_ref`; on a plural
+    node the merged `hints` ride both the list and its item.
     """
 
     kind: Literal[FieldKind.LIST] = FieldKind.LIST
@@ -635,6 +650,12 @@ class ListItem(InputFormItemBase):
     """The fixed count as a structured fact — present exactly on a fixed `[N]` slot, absent
     otherwise (the contract carries `null` there instead; the two artifacts differ deliberately)."""
 
+    optional_items: OptionalItems = False
+    """Whether an entry of the list may be missing: `True` exactly on an input or an output authored
+    `Concept?[]`. An entry is then a value the `item` describes or an absence document
+    (`mthds.protocol.absence`), whose reason a renderer shows in the entry's place. A form that offers
+    no way to leave an item missing is complete. On the wire the slot is `true` or absent."""
+
     @model_validator(mode="after")
     def validate_item_count(self) -> Self:
         """A stated `item_count` is always greater than one: a count of one is single, not a list."""
@@ -644,9 +665,22 @@ class ListItem(InputFormItemBase):
         return self
 
     @model_validator(mode="after")
+    def validate_optional_items(self) -> Self:
+        """`Concept?[]` is an open list, never absent as a whole, so its node carries no `item_count` and no presence but `plain`."""
+        if not self.optional_items:
+            return self
+        if self.item_count is not None:
+            msg = f"The list at {self.node_label} states both 'optional_items' and 'item_count': a fixed count has no items that may be absent"
+            raise ValueError(msg)
+        if self.presence is not None and not self.presence.is_plain:
+            msg = f"The list at {self.node_label} states 'optional_items' beside 'presence: {self.presence}': a list as a whole is never absent"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
     def validate_item_placement(self) -> Self:
-        """A list's `item` carries neither `presence` nor `gating`: both are facts of the pipe's input slot."""
-        _check_pipe_slot_facts_absent(node=self.item, position=f"The item of {self.node_label}")
+        """A list's `item` carries neither `presence` nor `gating`, which are facts of the pipe's input slot, nor `optional_items`."""
+        _check_nested_node(node=self.item, position=f"The item of {self.node_label}")
         return self
 
 
@@ -820,7 +854,7 @@ class PipeInputFormDescriptor(BaseModel):
             for raw_field in cast("list[Any]", raw_fields):
                 if isinstance(raw_field, dict):
                     raw_node = cast("dict[str, Any]", raw_field)
-                    _check_no_explicit_nulls(node=raw_node, position=f"Top-level {_raw_node_label(node=raw_node, fallback='field')}")
+                    _check_no_explicit_absences(node=raw_node, position=f"Top-level {_raw_node_label(node=raw_node, fallback='field')}")
         return raw_form
 
     @model_validator(mode="after")

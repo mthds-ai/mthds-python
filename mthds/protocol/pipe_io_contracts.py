@@ -1,4 +1,4 @@
-"""Wire models for pipe I/O contracts — mirrors `docs/spec/pipe-io-contracts.md` (the standard's normative page, MTHDS standard `13.0.0`).
+"""Wire models for pipe I/O contracts — mirrors `docs/spec/pipe-io-contracts.md` (the standard's normative page, MTHDS standard `14.0.0`).
 
     pipe_io_contracts : PipeIOContracts = dict[pipe_ref, PipeIOContract]
         PipeIOContract.inputs : dict[input name, PipeInputContract]
@@ -34,9 +34,9 @@ does not. Growth happens through the standard, as a minor version.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, Self, TypeAlias
+from typing import Annotated, Any, Self, TypeAlias, cast
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, StrictBool, model_serializer, model_validator
 
 
 class PresenceMarker(StrEnum):
@@ -148,11 +148,47 @@ def _check_item_count_pairing(*, multiplicity: IOMultiplicity, item_count: int |
                 raise ValueError(msg)
 
 
+def _state_only_true(json_schema: dict[str, Any]) -> None:
+    """Publish `optional_items` as the wire has it: a member that is left out or `true`, with no `false` default."""
+    json_schema.pop("default", None)
+    json_schema["const"] = True
+
+
+OptionalItems: TypeAlias = Annotated[StrictBool, Field(json_schema_extra=_state_only_true)]
+"""The type of `optional_items`, which a contract and a form descriptor's `list` node state by one rule:
+on the wire the member is `true` or left out. A model reads a node without it as `False`, and an engine
+may build one with `optional_items=False`; neither ever dumps `false`."""
+
+
+def without_false_optional_items(dumped: dict[str, Any]) -> dict[str, Any]:
+    """The dump of a contract or of a node without its `optional_items` when that is `False`, which the wire never states."""
+    return {member: value for member, value in dumped.items() if member != "optional_items" or value is not False}
+
+
+def check_no_false_optional_items(*, raw: dict[str, Any], position: str) -> None:
+    """Reject a raw wire mapping that writes `optional_items: false`, where the standard leaves the member out."""
+    if raw.get("optional_items") is False:
+        msg = f"{position} carries 'optional_items: false': the member is written only as 'true', and left out otherwise"
+        raise ValueError(msg)
+
+
+def _check_optional_items_pairing(*, multiplicity: IOMultiplicity, optional_items: bool) -> None:
+    """Enforce that only a `variable` slot has items that may be absent: `Concept?[]` is the one form the language has."""
+    match multiplicity:
+        case IOMultiplicity.VARIABLE:
+            return
+        case IOMultiplicity.SINGLE | IOMultiplicity.FIXED:
+            if optional_items:
+                msg = f"Only a 'variable' slot carries 'optional_items', got it with multiplicity '{multiplicity}'"
+                raise ValueError(msg)
+
+
 class PipeInputContract(BaseModel):
     """One declared input slot: the concept it expects, its presence, its plurality and the JSON Schema of its content.
 
     Keyed in `PipeIOContract.inputs` by the authored input name, a plain name.
-    Every member is required: `item_count` is always on the wire, `null` off the fixed arm.
+    Every member is required except `optional_items`: `item_count` is always on the wire, `null` off the
+    fixed arm, and `optional_items` is there only when it is `true`.
     Closed shape (`extra="forbid"`): an unknown member is version drift, rejected at the parse.
     """
 
@@ -165,7 +201,8 @@ class PipeInputContract(BaseModel):
 
     presence: PresenceMarker
     """The authored presence marker, verbatim. A slot whose `multiplicity` is `variable` or `fixed`
-    always reports `plain`: markers may not be combined with multiplicity."""
+    always reports `plain`: a list as a whole is never absent. The marker of `Concept?[]` speaks of the
+    items, and `optional_items` reports it."""
 
     multiplicity: IOMultiplicity
     item_count: int | None
@@ -173,11 +210,16 @@ class PipeInputContract(BaseModel):
     the input-form descriptor makes the opposite choice and omits the slot when it does not apply;
     the two artifacts differ deliberately, and each states its own rule."""
 
+    optional_items: OptionalItems = False
+    """Whether an item of the list may be absent: `True` exactly when the slot is authored `Concept?[]`.
+    The pipe then reads the gaps of the list it is given, and a caller may send some, each an absence
+    document (`mthds.protocol.absence`). On the wire the member is `true` or left out."""
+
     json_schema: dict[str, Any]
     """The JSON Schema of the slot's content — what the caller puts in the slot, not its envelope.
     A plural slot's schema is `{"type": "array", "items": <element schema>}`, carrying `minItems`
-    and `maxItems` equal to `item_count` on the fixed arm only. The page fixes those two rules
-    and nothing else about the projection."""
+    and `maxItems` equal to `item_count` on the fixed arm only. With `optional_items`, `items` is the
+    `anyOf` of the element schema and the schema of an absence document. These models check none of it."""
 
     @model_validator(mode="after")
     def validate_item_count_pairing(self) -> Self:
@@ -186,11 +228,21 @@ class PipeInputContract(BaseModel):
 
     @model_validator(mode="after")
     def validate_presence_pairing(self) -> Self:
-        """Markers may not be combined with multiplicity, so a plural slot always reports `plain`."""
+        """A list as a whole is never absent, so a plural slot always reports `plain`."""
         if self.multiplicity.is_plural and not self.presence.is_plain:
-            msg = f"A '{self.multiplicity}' slot reports presence 'plain', got '{self.presence}': markers may not be combined with multiplicity"
+            msg = f"A '{self.multiplicity}' slot reports presence 'plain', got '{self.presence}': a list as a whole is never absent"
             raise ValueError(msg)
         return self
+
+    @model_validator(mode="after")
+    def validate_optional_items_pairing(self) -> Self:
+        _check_optional_items_pairing(multiplicity=self.multiplicity, optional_items=self.optional_items)
+        return self
+
+    @model_serializer(mode="wrap")
+    def serialize_without_false_optional_items(self, handler: SerializerFunctionWrapHandler):
+        """Leave `optional_items` out unless it is `True`. Unannotated, so that pydantic keeps the model's own serialization schema."""
+        return without_false_optional_items(handler(self))
 
 
 class PipeOutputContract(BaseModel):
@@ -220,9 +272,14 @@ class PipeOutputContract(BaseModel):
     """The exact item count, non-null exactly when `multiplicity` is `fixed` — always on the wire,
     the same rule as `PipeInputContract.item_count`."""
 
+    optional_items: OptionalItems = False
+    """Whether an item of the list may be absent: `True` exactly when the output is authored `Concept?[]`.
+    A successful run may then give a list with gaps, which `mthds.protocol.absence.ListWithGaps` types,
+    and otherwise every entry of a list is a value. On the wire the member is `true` or left out."""
+
     presence: OutputPresenceMarker
-    """The authored presence marker, verbatim. A plural output always reports `plain`: markers may
-    not be combined with multiplicity, and an absent plural is the empty list."""
+    """The authored presence marker, verbatim. A plural output always reports `plain`: a list as a whole
+    is never absent, and an absent plural is the empty list. `optional_items` reports `Concept?[]`."""
 
     optional: bool
     """Whether a **successful** run may leave the output absent, a recorded absence standing in place
@@ -263,6 +320,16 @@ class PipeOutputContract(BaseModel):
             raise ValueError(msg)
         return self
 
+    @model_validator(mode="after")
+    def validate_optional_items_pairing(self) -> Self:
+        _check_optional_items_pairing(multiplicity=self.multiplicity, optional_items=self.optional_items)
+        return self
+
+    @model_serializer(mode="wrap")
+    def serialize_without_false_optional_items(self, handler: SerializerFunctionWrapHandler):
+        """Leave `optional_items` out unless it is `True`, as `PipeInputContract` does."""
+        return without_false_optional_items(handler(self))
+
 
 class PipeIOContract(BaseModel):
     """The contract of one pipe — one `pipe_io_contracts` entry, with both members required.
@@ -277,6 +344,27 @@ class PipeIOContract(BaseModel):
 
     inputs: dict[str, PipeInputContract]
     output: PipeOutputContract
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_false_optional_items(cls, data: Any) -> Any:
+        """A wire contract never writes `optional_items: false`.
+
+        Checked here, where a raw wire mapping can still be told apart from a contract an engine built
+        with `optional_items=False`, which is the supported idiom.
+        """
+        if not isinstance(data, dict):
+            return data
+        raw_entry = cast("dict[str, Any]", data)
+        raw_inputs = raw_entry.get("inputs")
+        if isinstance(raw_inputs, dict):
+            for input_name, raw_input in cast("dict[str, Any]", raw_inputs).items():
+                if isinstance(raw_input, dict):
+                    check_no_false_optional_items(raw=cast("dict[str, Any]", raw_input), position=f"The input '{input_name}'")
+        raw_output = raw_entry.get("output")
+        if isinstance(raw_output, dict):
+            check_no_false_optional_items(raw=cast("dict[str, Any]", raw_output), position="The output")
+        return raw_entry
 
 
 PipeIOContracts: TypeAlias = dict[str, PipeIOContract]

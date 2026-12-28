@@ -26,7 +26,8 @@ What differs is only the SLOT facts, and there are three:
   rule this page's input twin already fixes for list items. It is an address, not a label.
 - **`presence`.** The node's `presence` is an input's marker. The markers an output takes, `?` and
   `??`, are stated by the contract's own `presence` (`PipeOutputContract.presence`), and `!` MUST NOT
-  appear on one.
+  appear on one. The `?` of `Concept?[]` speaks of the items, and the `list` node states it as
+  `optional_items`.
 - **`gating`.** Whether Run waits for the slot. Meaningless for a result.
 
 All three of the latter two are already optional on the node, precisely so a node can exist
@@ -50,6 +51,10 @@ This is the one place producing this artifact is real work rather than reuse, an
 silently when skipped — a `Concept[]` output described as its element renders one item where
 a run produced many. A consumer never sees the wrap: it reads `kind: "list"` and never
 touches the contract for plurality.
+
+On an output authored `Concept?[]` the `list` node also carries `optional_items: true`: an entry of the
+result is then a value the `item` describes, or an absence document whose reason a renderer shows in
+the entry's place (`mthds.protocol.absence`).
 
 ## Contract facts inside an output
 
@@ -83,7 +88,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from mthds.protocol.input_form import (
     InputFormField,
-    _check_no_explicit_nulls,  # pyright: ignore[reportPrivateUsage]
+    _check_no_explicit_absences,  # pyright: ignore[reportPrivateUsage]
     _check_pipe_slot_facts_absent,  # pyright: ignore[reportPrivateUsage]
     _raw_node_label,  # pyright: ignore[reportPrivateUsage]
 )
@@ -119,7 +124,7 @@ class PipeOutputFormDescriptor(BaseModel):
         raw_field = raw_form.get("field")
         if isinstance(raw_field, dict):
             raw_node = cast("dict[str, Any]", raw_field)
-            _check_no_explicit_nulls(node=raw_node, position=f"The output {_raw_node_label(node=raw_node, fallback='field')}")
+            _check_no_explicit_absences(node=raw_node, position=f"The output {_raw_node_label(node=raw_node, fallback='field')}")
         return raw_form
 
     @model_validator(mode="after")
