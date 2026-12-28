@@ -200,6 +200,12 @@ class TestProtocolAbsence:
         assert result.model_dump(mode="json", exclude_unset=True) == {"output": wire}
         assert _ListResult.model_validate_json(result.model_dump_json()) == result
 
+    @pytest.mark.parametrize("mode", ["validation", "serialization"])
+    def test_the_json_schema_of_a_list_with_gaps_accepts_a_gap_the_value_accepts_too(self, mode: Any) -> None:
+        """The standard's page publishes an entry as `anyOf` the two, the value first: `oneOf` refuses a gap that both branches match."""
+        items = _ListResult.model_json_schema(mode=mode)["properties"]["output"]["items"]
+        assert items == {"anyOf": [{"$ref": "#/$defs/_Reading"}, {"$ref": "#/$defs/AbsenceDocument"}]}
+
     def test_a_list_with_gaps_is_built_from_models(self) -> None:
         gap = AbsenceDocument.model_validate(AbsenceDocuments.NOT_ATTEMPTED)
         result = _ListResult(output=[_Reading(readings=["1204"]), gap])

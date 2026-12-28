@@ -187,12 +187,23 @@ def _entry_tag(entry: object) -> str:
     return "value"
 
 
+def _publish_entry_as_any_of(json_schema: dict[str, Any]) -> None:
+    """Publish an entry of `ListWithGaps` as `anyOf`, the form the standard's page on the pipe I/O contracts gives it.
+
+    Pydantic writes `oneOf` for a union with a discriminator, which a gap fails when `X` accepts an
+    absence document too, since both branches then match.
+    """
+    if "oneOf" in json_schema:
+        json_schema["anyOf"] = json_schema.pop("oneOf")
+
+
 ItemT = TypeVar("ItemT")
 
 ListWithGaps: TypeAlias = list[
     Annotated[
         Annotated[ItemT, Tag("value")] | Annotated[AbsenceDocument, Tag("gap")],
         Discriminator(_entry_tag),
+        Field(json_schema_extra=_publish_entry_as_any_of),
     ]
 ]
 """The content of a list declared `X?[]`, written `ListWithGaps[X]`: one entry per slot, each an `X` or
@@ -200,6 +211,7 @@ the `AbsenceDocument` of a missing item, whose `origin` holds the reason to show
 
 A field annotated with it reads each entry by the marker alone. A plain union of the two would not: an
 `X` whose fields are all optional, or that admits unknown members, may accept an absence document as a
-value. Tell the entries apart with `isinstance(entry, AbsenceDocument)`; the index of an entry is the
-position of its item.
+value. The JSON Schema of an entry is `anyOf` the two, so a reader of the schema tests `_absent` rather
+than the branch that matched. Tell the entries apart with `isinstance(entry, AbsenceDocument)`; the
+index of an entry is the position of its item.
 """

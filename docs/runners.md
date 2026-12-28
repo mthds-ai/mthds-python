@@ -255,7 +255,7 @@ for position, entry in enumerate(Result.model_validate({"groups": content}).grou
         print(position, entry.readings)
 ```
 
-- **Each entry is read by its marker alone.** A plain `list[GroupReading | AbsenceDocument]` lets pydantic choose the model that fits, and a concept with no required field, or one that admits unknown members, can accept an absence document as a value. `ListWithGaps` never does: an entry holding `_absent: true` is a gap, and one that breaks a rule of the absence document fails the parse as a gap.
+- **Each entry is read by its marker alone.** A plain `list[GroupReading | AbsenceDocument]` lets pydantic choose the model that fits, and a concept with no required field, or one that admits unknown members, can accept an absence document as a value. `ListWithGaps` never does: an entry holding `_absent: true` is a gap, and one that breaks a rule of the absence document fails the parse as a gap. The JSON Schema of an entry is `anyOf` the two, the value first, as the standard writes it, so whoever reads the schema tests `_absent` too rather than the branch that matched.
 - **Without a model of the concept**, `is_absence_document(entry)` answers the same question for an entry of the decoded array.
 - **The position of an entry is the position of its item**, which no member of the document repeats.
 - **`origin.reason` is the reason to show**, since a gap may be a `skipped` absence whose cause is further up. The gap is due to a failure exactly when its `origin.kind` is `failed`.
