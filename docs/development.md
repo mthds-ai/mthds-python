@@ -18,6 +18,16 @@ In this public repository an agent does not run the full test suite on the lapto
 
 CI runs every test on Linux (`ubuntu-latest`), so a test that only a Mac can run skips there every time. Those tests are the set `make local-test` runs, listed by node id in the Makefile's `LOCAL_TEST_SELECTION`: today, the method-tree lister's test that a lone file named in another letter case lists as held, which needs a file system that folds letter case, as macOS's default one does. On Linux it skips with its own reason, which is expected. The inverse holds for the method-tree corpus cases that need a case-sensitive file system: they skip on a Mac and run on Linux, so CI covers what a Mac cannot (see [method-tree.md](method-tree.md)). A test joins `LOCAL_TEST_SELECTION` when it runs on a developer's Mac and skips on every CI runner; a test needing a model or a hosted plane never does. A human contributor may still run `make test` before opening a pull request, as `CONTRIBUTING.md` describes.
 
+## The dependency canary
+
+The committed `uv.lock` hides a dependency release that breaks a fresh install: pull request CI runs on the locked versions, while an installed package gets the newest ones its ranges allow. `dependency-canary.yml` upgrades to those every day, runs the whole suite, then uses the built package in a clean environment. It also runs on a pull request that changes the workflow itself, and is not a required check.
+
+When it is red, a fresh install may be broken today:
+
+1. **Find the package.** The upgrade step prints every version that moved. Compare it with the last green run, or upgrade one suspect at a time with `uv lock --upgrade-package <package>`. A test that also fails on the locked versions has nothing to do with a dependency.
+2. **Adapt the code** when the fix is small and works on both the locked and the newest version. **Otherwise cap the range** just below the release that breaks, with a comment beside it saying what fails and what lifting the cap takes.
+3. **Release.** Published versions keep their ranges, so only a new release repairs a fresh install.
+
 ## Branches and publishing
 
 Work lands on `dev`, the repository's default branch, and only a `release/vX.Y.Z` branch merges into `main`, as `guard-branches.yml` enforces. The push that merge makes to `main` is the one event that publishes: `publish.yml` builds the package from that commit, uploads it to PyPI, and creates the GitHub Release with its `vX.Y.Z` tag. The tag is created by `gh release create` with `--target "$GITHUB_SHA"`, so it names the merge commit on `main` that was built and published; without that flag GitHub would place a new tag at the head of the default branch, `dev`, which holds work that is not in the release.
