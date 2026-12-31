@@ -4,7 +4,7 @@ import pytest
 
 from mthds.package.exceptions import ManifestParseError, ManifestValidationError
 from mthds.package.manifest.parser import parse_methods_toml, serialize_manifest_to_toml
-from mthds.package.manifest.schema import MethodsManifest, is_valid_method_name
+from mthds.package.manifest.schema import MethodsManifest, is_valid_address, is_valid_method_name
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -530,6 +530,23 @@ class TestEdgeCases:
         """)
         manifest = parse_methods_toml(toml)
         assert manifest.mthds_version == constraint
+
+    @pytest.mark.parametrize(
+        ("address", "is_valid"),
+        [
+            ("github.com/org/repo", True),
+            ("a.b/c", True),
+            ("a.b.c/d", True),
+            ("..a/b", True),
+            ("nodot/repo", False),
+            (".com/a", False),
+            ("a./b", False),
+            ("github.com", False),
+            ("github.com/", False),
+        ],
+    )
+    def test_an_address_is_a_dotted_host_then_a_path(self, address: str, is_valid: bool):
+        assert is_valid_address(address) is is_valid
 
     def test_empty_exports_section(self):
         toml = textwrap.dedent("""\

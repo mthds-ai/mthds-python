@@ -77,6 +77,29 @@ class TestSemver:
             with pytest.raises(SemVerError, match="Invalid semver constraint"):
                 parse_constraint(constraint_str)
 
+    @pytest.mark.parametrize(
+        ("constraint_str", "is_valid"),
+        [
+            ("1", True),
+            ("1.0", True),
+            ("1.0.0", True),
+            ("1.*", True),
+            ("1.0.*", True),
+            ("1.*.3", True),
+            ("*", True),
+            (">=1.0-beta", True),
+            (">=1.0, <2", True),
+            ("1.", False),
+            ("1..0", False),
+            ("1.0.0.0", False),
+            ("01.0", False),
+            ("*.1", False),
+            (">=1.0,", False),
+        ],
+    )
+    def test_a_constraint_names_a_major_then_an_optional_minor_then_an_optional_patch(self, constraint_str: str, is_valid: bool):
+        assert is_valid_version_constraint(constraint_str) is is_valid
+
     # --- version_satisfies ---
 
     @pytest.mark.parametrize(
