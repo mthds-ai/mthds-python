@@ -25,14 +25,15 @@ SEMVER_PATTERN = re.compile(
 _SINGLE_CONSTRAINT = (
     r"(?:"
     r"\*"  # wildcard: *
-    r"|(?:(?:\^|~|>=?|<=?|==|!=)?(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*|\*))?(?:\.(?:0|[1-9]\d*|\*))?)"  # [op]MAJOR[.MINOR[.PATCH]]
+    r"|(?:(?:\^|~|>=?|<=?|==|!=)?(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*|\*)(?:\.(?:0|[1-9]\d*|\*))?)?)"  # [op]MAJOR[.MINOR[.PATCH]]
     r"(?:-(?:(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?)"  # optional prerelease
 )
 VERSION_CONSTRAINT_PATTERN = re.compile(rf"^{_SINGLE_CONSTRAINT}(?:\s*,\s*{_SINGLE_CONSTRAINT})*$")
 
 # Address pattern: must contain at least one dot before a slash (hostname pattern)
 # e.g. "github.com/org/repo", "example.io/pkg"
-ADDRESS_PATTERN = re.compile(r"^[a-zA-Z0-9._-]+\.[a-zA-Z0-9._-]+/[a-zA-Z0-9._/-]+$")
+# The host's first label ends at its first dot; the labels after it may hold more dots.
+ADDRESS_PATTERN = re.compile(r"^[a-zA-Z0-9._-][a-zA-Z0-9_-]*\.[a-zA-Z0-9._-]+/[a-zA-Z0-9._/-]+$")
 
 RESERVED_DOMAINS: frozenset[str] = frozenset({"native", "mthds", "pipelex"})
 
